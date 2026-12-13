@@ -230,3 +230,9 @@ Its win rate stayed at about 18%, so the cause was the rules, not the bot. Diagn
 - Spread by Mastermind in Normal: 35% (Rictus) to 56% (Vane).
 
 **Checks:** 0 errors and 0 stuck games; tsc clean; build OK; Playwright 4/4.
+
+## Pass 10: team trigger badges
+- Hand cards with a "[Team]:" ability show a team badge above the card: dim `○ TEAM` until the trigger is met, bright `● TEAM` in the team colour once another hero of that team has been played this turn. The card glow switches to the team colour too.
+- Engine helper `teamTriggers(g, card)` in `src/game/rules.ts` uses the same rule as play resolution.
+- Test hooks `teamDemo()` and `handInfo()`; capture script `scripts/team-badges.mjs` → `artifacts/pass-10/{desktop,mobile}-{before,after}.png` (0 console errors).
+- Checks: tsc clean, build OK, Playwright 4/4, random sim of 100 games with no errors (44% win).

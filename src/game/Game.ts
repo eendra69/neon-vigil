@@ -12,7 +12,7 @@ import { Fx } from '../render/Fx';
 import { backTexture, loadFonts, setMaxAnisotropy, cardTexture, setCardTextureScale } from '../render/CardArt';
 import { Hud, type Inspectable } from '../ui/Hud';
 import {
-  CITY_NAMES, FACTION_INFO, SIDEKICK, SUPPORT, STRIKE, TWIST, cardCost, type CardDef,
+  CITY_NAMES, FACTION_INFO, TEAM_INFO, SIDEKICK, SUPPORT, STRIKE, TWIST, cardCost, type CardDef,
 } from './cards';
 import { mastermind as mastermindDef, scheme as schemeDef } from './masterminds';
 import { heroSet } from './heroes';
@@ -20,7 +20,7 @@ import {
   botStep, canFightMastermind, canFightMinion, canFightVillain, canRecover, canRecruitHQ, doSpecial, drainEvents, endTurn,
   fightBudget, fightMastermind, fightMinion, fightVillain, mastermindBlocked, mastermindStrength, newGame, playAll, playCard,
   randomSetup, recover, recruitBudget, recruitHQ, recruitSidekick, recruitSupport, resolveChoice, resolvePrompt, shieldsLeft, soloScore,
-  totalVP, unfreeze, unfreezeCost, villainStrength,
+  debugAddToHand, teamTriggers, totalVP, unfreeze, unfreezeCost, villainStrength,
   type CardInst, type GameEvent, type GameState, type Setup,
 } from './rules';
 
@@ -845,8 +845,11 @@ export class Game {
         this.at(d, () => { v.group.visible = true; v.path([{ ...this.handPlacement(i, n), dur: 0.38, arc: 40, ease: 'out' }]); });
       } else v.goTo(target, 0.28);
       v.group.renderOrder = 10 + i;
-      v.glowTarget = canAct && c.def.kind === 'hero' ? 0.7 : 0;
-      v.glowUniforms.uColor.value.set(c.def.kind === 'hero' ? FACTION_INFO[c.def.faction].color : '#ff2d2d');
+      const trig = teamTriggers(g, c);
+      const hot = trig.find((t) => t.active);
+      v.glowTarget = canAct && c.def.kind === 'hero' ? (hot ? 1.4 : 0.7) : 0;
+      v.glowUniforms.uColor.value.set(hot ? TEAM_INFO[hot.team].color : c.def.kind === 'hero' ? FACTION_INFO[c.def.faction].color : '#ff2d2d');
+      this.updateBadge(v, c.uid, trig.map((t) => this.teamChip(t.team, t.active)), 0.78);
     });
 
     // played
@@ -857,6 +860,7 @@ export class Game {
       const target = this.playedPlacement(i, pn);
       if (snap) v.snap(target); else v.goTo(target, 0.32, 30, 'out');
       v.glowTarget = 0;
+      this.updateBadge(v, c.uid, []);
     });
 
     // retire unseen views with an exit animation
@@ -954,7 +958,16 @@ export class Game {
     return out;
   }
 
-  private updateBadge(v: CardView, uid: number, chips: Chip[]): void {
+  /** Team-trigger chip for a hand card: bright in the team colour once the trigger is met this turn, dim until then. */
+  private teamChip(team: keyof typeof TEAM_INFO, active: boolean): Chip {
+    const info = TEAM_INFO[team];
+    const short = { aegis: 'AEGIS', ascendant: 'ASCEND', owls: 'OWLS', occult: 'OCCULT', patrol: 'PATROL' }[team];
+    return active
+      ? { text: `● ${short}`, color: info.color, bg: info.dark }
+      : { text: `○ ${short}`, color: 'rgba(225,232,244,0.9)', bg: 'rgba(12,14,22,0.9)' };
+  }
+
+  private updateBadge(v: CardView, uid: number, chips: Chip[], y = 0.62): void {
     const key = chips.map((c) => c.text).join('|');
     let b = this.badgeSprites.get(uid);
     if (!key) {
@@ -971,6 +984,7 @@ export class Game {
       this.badgeSprites.set(uid, b);
     }
     b.sprite.visible = true;
+    b.sprite.position.y = y;
     if (b.key !== key) {
       b.key = key;
       const tkey = chips.map((c) => `${c.text}/${c.color}`).join('|');
@@ -1513,6 +1527,23 @@ export class Game {
         if (g.phase !== 'main') this.finish(g.phase === 'won');
         return g.phase;
       },
+      teamDemo: () => {
+        // Adds an Aegis League team-trigger card plus one other Aegis League hero to the hand.
+        const g = this.g;
+        if (!g || this.screen !== 'play') return false;
+        const aegis = heroSet('paragon').cards;
+        const trig = aegis.find((c) => c.name === 'Last of the Sunborn');
+        const mate = aegis.find((c) => c !== trig && !/\[aegis\]:/.test(c.text));
+        if (!trig || !mate) return false;
+        debugAddToHand(g, trig);
+        debugAddToHand(g, mate);
+        this.reconcile(true);
+        this.hud.update(g);
+        return true;
+      },
+      handInfo: () => (this.g?.hand ?? []).map((c) => ({
+        name: c.def.name, team: c.def.kind === 'hero' ? c.def.team : null, triggers: this.g ? teamTriggers(this.g, c) : [],
+      })),
       act: (name: string, arg?: number) => {
         const g = this.g;
         if (!g) return false;

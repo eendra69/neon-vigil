@@ -1,7 +1,7 @@
 // Neon Vigil rules engine — solo mode per the supplied rulebook, with the full core-set card
 // mechanics (Hope/Fear, Transform, Fight Crime, Schemes, Masterminds) reimplemented.
 import {
-  BYSTANDER, CLASSES, SIDEKICK, SPECIAL_BYSTANDERS, STARTERS, STRIKE, SUPPORT, TWIST, WOUND, BANK, BRIDGE, STREETS, CITY_NAMES,
+  BYSTANDER, CLASSES, SIDEKICK, SPECIAL_BYSTANDERS, STARTERS, STRIKE, SUPPORT, TWIST, WOUND, BANK, BRIDGE, STREETS, CITY_NAMES, TEAM_INFO,
   type CardDef, type Faction, type HeroClass, type HeroDef, type MastermindDef, type SchemeDef, type SimpleDef, type Team, type VillainDef,
   cardCost, hasAttackIcon, hasRecruitIcon, plainText,
 } from './cards';
@@ -174,6 +174,11 @@ export interface GameState {
 let uidCounter = 1;
 function inst(def: CardDef): CardInst {
   return { uid: uidCounter++, def, captured: [] };
+}
+
+/** Test-only: put a fresh copy of a card into the hand (used by the team-badge capture hook). */
+export function debugAddToHand(g: GameState, def: CardDef): void {
+  g.hand.push(inst(def));
 }
 
 function shuffle<T>(arr: T[], rng: () => number): T[] {
@@ -409,6 +414,20 @@ function checkEvil(g: GameState): void {
   else if (id === 's_trials' && g.escapedBystanders >= 4) lose(g, 'Four citizens were lost — the Trials of Paragon have failed.');
   else if (id === 's_isle' && g.bystanderDeck.length === 0) lose(g, 'Every Shieldmaiden has fallen — the Isle of Shields is conquered.');
   else if (id === 's_biovault' && g.heroDeck.length === 0) lose(g, 'The Hero Deck ran out — the Biovault plague spreads.');
+}
+
+/** Team triggers ("[team]:" lines) on a hero card, and whether each is already met by heroes played this turn. */
+export function teamTriggers(g: GameState, c: CardInst): { team: Team; active: boolean }[] {
+  if (c.def.kind !== 'hero') return [];
+  const out: { team: Team; active: boolean }[] = [];
+  for (const m of c.def.text.matchAll(/\[(\w+)\](?:\[(\w+)\])?:/g)) {
+    const t = m[1] as Team;
+    if (!(t in TEAM_INFO) || out.some((o) => o.team === t)) continue;
+    const need = m[2] ? 2 : 1;
+    const have = g.played.filter((p) => p !== c && p.def.kind === 'hero' && p.def.team === t).length;
+    out.push({ team: t, active: have >= need });
+  }
+  return out;
 }
 
 export function isClass(c: CardInst, cls: Faction): boolean {
