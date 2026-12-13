@@ -1,0 +1,399 @@
+import { FACTION_INFO, plainText, type CardDef } from '../game/cards';
+import { cardImageURL } from '../render/CardArt';
+import type { GameState, Prompt, Setup } from '../game/rules';
+import { HENCHMEN_GROUPS, HERO_SETS, MASTERMINDS, SCHEMES, VILLAIN_GROUPS, soloScore, specialActions, totalVP } from '../game/rules';
+
+export interface Inspectable { def: CardDef }
+
+export interface HudCallbacks {
+  onPlayAll(): void;
+  onEnd(): void;
+  onRecover(): void;
+  onPrompt(uid: number | null): void;
+  onChoice(id: string | null): void;
+  onSpecial(id: string): void;
+  onStart(epic: boolean, setup: Partial<Setup> | null, rulebook: boolean): void;
+  onRestart(): void;
+  onQuit(): void;
+  onPause(paused: boolean): void;
+  onSound(muted: boolean): void;
+  onVolumes(music: number, sfx: number): void;
+  onMotion(reduced: boolean): void;
+  onInspectAction(target: unknown): void;
+  uiSound(): void;
+  onDeckList(which: 'deck' | 'discard' | 'escaped' | 'victory'): void;
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing #${id}`);
+  return el as T;
+};
+
+function subtitle(def: CardDef): string {
+  switch (def.kind) {
+    case 'hero': return `${def.hero} · ${FACTION_INFO[def.faction].label}${def.rarity === 'transformed' ? ' · Transformed' : ` · Cost ${def.cost}`}`;
+    case 'villain': return `${def.henchman ? 'Henchman' : def.group} · Strength ${def.strength}${def.strengthPlus ? '+' : ''} · ${def.vp} VP`;
+    case 'mastermind': return `Mastermind${def.epic ? ' · Epic' : ''} · Strength ${def.strength}${def.strengthPlus ? '+' : ''}`;
+    case 'scheme': return `Scheme · ${def.twists} Twists`;
+    case 'tactic': return `Mastermind Tactic · ${def.vp} VP`;
+    case 'bystander': return 'Bystander · 1 VP';
+    default: return def.kind;
+  }
+}
+
+export class Hud {
+  private bannerTimer = 0;
+  private toastTimer = 0;
+  private muted = false;
+  private currentPrompt: Prompt | null = null;
+  private inspectTarget: unknown = null;
+  private lastVP = -1;
+  private lastAtk = -1;
+  private lastRec = -1;
+
+  constructor(private readonly cb: HudCallbacks) {
+    const click = (id: string, fn: () => void) => $(id).addEventListener('click', () => { cb.uiSound(); fn(); });
+    click('btn-playall', () => cb.onPlayAll());
+    click('btn-end', () => cb.onEnd());
+    click('btn-recover', () => cb.onRecover());
+    click('prompt-skip', () => { if (this.currentPrompt?.choices?.length) cb.onChoice(null); else cb.onPrompt(null); });
+    const epic = () => $<HTMLInputElement>('opt-epic').checked;
+    const rb = () => $<HTMLInputElement>('opt-rulebook').checked;
+    click('title-play', () => cb.onStart(epic(), null, rb()));
+    click('title-random', () => cb.onStart(epic(), this.rollSetup(), rb()));
+    click('title-custom', () => this.open('modal-setup'));
+    click('setup-close', () => this.close('modal-setup'));
+    click('setup-go', () => { this.close('modal-setup'); cb.onStart(epic(), this.customSetup(), rb()); });
+    this.fillSetupSelects();
+    click('title-howto', () => this.open('modal-howto'));
+    click('howto-close', () => this.close('modal-howto'));
+    click('btn-menu', () => this.togglePause());
+    click('pause-resume', () => this.togglePause(false));
+    click('pause-howto', () => this.open('modal-howto'));
+    click('pause-restart', () => { this.togglePause(false); cb.onRestart(); });
+    click('pause-quit', () => { this.togglePause(false); cb.onQuit(); });
+    click('end-again', () => cb.onRestart());
+    click('end-title-btn', () => cb.onQuit());
+    click('inspect-close', () => this.close('modal-inspect'));
+    click('inspect-action', () => { this.close('modal-inspect'); cb.onInspectAction(this.inspectTarget); });
+    click('list-close', () => this.close('modal-list'));
+    click('btn-log', () => this.open('modal-log'));
+    click('log-close', () => this.close('modal-log'));
+    click('btn-deck', () => cb.onDeckList('deck'));
+    click('btn-discard', () => cb.onDeckList('discard'));
+    click('btn-sound', () => {
+      this.muted = !this.muted;
+      $('btn-sound').classList.toggle('off', this.muted);
+      cb.onSound(this.muted);
+    });
+    const vols = () => cb.onVolumes(Number($<HTMLInputElement>('vol-music').value), Number($<HTMLInputElement>('vol-sfx').value));
+    $('vol-music').addEventListener('input', vols);
+    $('vol-sfx').addEventListener('input', vols);
+    $<HTMLInputElement>('opt-motion').addEventListener('change', (e) => cb.onMotion((e.target as HTMLInputElement).checked));
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      $<HTMLInputElement>('opt-motion').checked = true;
+      cb.onMotion(true);
+    }
+    // backdrop click closes info modals
+    for (const id of ['modal-inspect', 'modal-list', 'modal-log', 'modal-howto', 'modal-setup']) {
+      $(id).addEventListener('click', (e) => { if (e.target === e.currentTarget) this.close(id); });
+    }
+    $('modal-pause').addEventListener('click', (e) => { if (e.target === e.currentTarget) this.togglePause(false); });
+    this.buildPips('twist-pips', 6);
+    this.buildPips('tactic-pips', 4);
+    const track = $('hope-track');
+    for (let v = -3; v <= 3; v += 1) {
+      const seg = document.createElement('span');
+      seg.className = `seg ${v < 0 ? 'fear' : v > 0 ? 'hope' : 'mid'}`;
+      seg.dataset.v = String(v);
+      track.appendChild(seg);
+    }
+  }
+
+  private rollSetup(): Partial<Setup> {
+    const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+    const heroes = HERO_SETS.map((h) => h.id).sort(() => Math.random() - 0.5).slice(0, 3);
+    return { mastermind: pick(MASTERMINDS.filter((m) => !m.epic)).baseId, scheme: pick(SCHEMES).id, heroes, villains: [pick(VILLAIN_GROUPS).id], henchmen: pick(HENCHMEN_GROUPS).id };
+  }
+
+  private fillSetupSelects(): void {
+    const fill = (id: string, items: { id: string; name: string }[]) => {
+      $<HTMLSelectElement>(id).innerHTML = `<option value="">Random</option>${items.map((i) => `<option value="${i.id}">${i.name}</option>`).join('')}`;
+    };
+    fill('sel-mm', MASTERMINDS.filter((m) => !m.epic).map((m) => ({ id: m.baseId, name: m.name })));
+    fill('sel-scheme', SCHEMES);
+    fill('sel-villain', VILLAIN_GROUPS);
+    fill('sel-hench', HENCHMEN_GROUPS);
+    for (let i = 0; i < 3; i += 1) fill(`sel-h${i}`, HERO_SETS);
+  }
+
+  private customSetup(): Partial<Setup> {
+    const r = this.rollSetup();
+    const v = (id: string) => $<HTMLSelectElement>(id).value;
+    const chosen = [0, 1, 2].map((i) => v(`sel-h${i}`)).filter(Boolean);
+    const heroes = [...new Set(chosen)];
+    for (const h of r.heroes!) if (heroes.length < 3 && !heroes.includes(h)) heroes.push(h);
+    return { mastermind: v('sel-mm') || r.mastermind, scheme: v('sel-scheme') || r.scheme, villains: [v('sel-villain') || r.villains![0]], henchmen: v('sel-hench') || r.henchmen, heroes };
+  }
+
+  hopePulse(): void {
+    const t = $('hope-track');
+    t.classList.remove('bump');
+    void t.offsetWidth;
+    t.classList.add('bump');
+  }
+
+  private buildPips(id: string, n: number): void {
+    const el = $(id);
+    el.innerHTML = '';
+    for (let i = 0; i < n; i += 1) {
+      const p = document.createElement('span');
+      p.className = `pip${i === n - 1 && id !== 'tactic-pips' ? ' last' : ''}`;
+      el.appendChild(p);
+    }
+  }
+
+  private open(id: string): void { $(id).hidden = false; }
+  private close(id: string): void { $(id).hidden = true; }
+
+  modalOpen(): boolean {
+    return ['modal-prompt', 'modal-inspect', 'modal-list', 'modal-pause', 'modal-howto', 'modal-log', 'modal-setup'].some((id) => !$(id).hidden);
+  }
+
+  hideLoading(): void { $('screen-loading').hidden = true; }
+
+  showTitle(): void {
+    for (const id of ['hud-top', 'hud-bottom', 'screen-end', 'modal-prompt', 'modal-inspect', 'modal-list', 'modal-pause']) $(id).hidden = true;
+    $('screen-title').hidden = false;
+    const b = Number(localStorage.getItem('nv-best') ?? 0);
+    const bh = Number(localStorage.getItem('nv-best-hard') ?? 0);
+    $('best-line').textContent = b || bh ? `Best victory · ${b} pts${bh ? ` · Epic ${bh} pts` : ''}` : '';
+    $('setup-line').textContent = 'First Game: Commander Rime · Poison the Water Supply · Paragon, Nocturne, Valkyr';
+    $('vignette').classList.remove('on');
+  }
+
+  showPlay(g: GameState): void {
+    $('screen-title').hidden = true;
+    $('screen-end').hidden = true;
+    $('hud-top').hidden = false;
+    $('hud-bottom').hidden = false;
+    this.buildPips('twist-pips', g.maxTwists);
+    $('twist-row').title = `${g.schemeDef.name}: ${g.schemeDef.evilText}`;
+    this.lastVP = -1;
+    this.update(g);
+  }
+
+  showEnd(won: boolean, g: GameState, vp: number, best: number): void {
+    const panel = document.querySelector('.panel.end')!;
+    panel.classList.toggle('win', won);
+    panel.classList.toggle('lose', !won);
+    const stale = !won && g.lossReason.startsWith('Stalemate');
+    $('end-kicker').textContent = `${won ? 'Victory' : stale ? 'Stalemate' : 'Defeat'} · Turn ${g.turn}${g.setup.epic ? ' · Epic' : ''}${g.settings.difficulty === 'rulebook' ? ' · Rulebook' : ''}`;
+    $('end-title').textContent = won ? 'Halcyon Holds' : stale ? 'The Night Ends' : 'Evil Wins';
+    $('end-reason').textContent = won ? `${g.mastermind.name} is defeated. ${g.schemeDef.name} is foiled.` : g.lossReason;
+    const sc = soloScore(g);
+    const rating = !won ? '—' : sc.total >= 50 ? 'S' : sc.total >= 38 ? 'A' : sc.total >= 26 ? 'B' : 'C';
+    const stats: [string, string | number][] = [
+      ['Victory Pts', vp], ['Twists ×3', -sc.twists], ['Escapes', -(sc.villains + sc.bystanders)],
+      ['Score', sc.total], ['Rating', rating], ['Best', best || '—'],
+    ];
+    $('end-stats').innerHTML = stats.map(([k, v]) => `<div class="stat"><strong>${v}</strong><span>${k}</span></div>`).join('');
+    $('screen-end').hidden = false;
+    $('hud-bottom').hidden = true;
+    this.closePrompt();
+  }
+
+  setMetrics(handTop: number, barH: number, portrait: boolean): void {
+    const r = document.documentElement.style;
+    r.setProperty('--hand-top', `${handTop}px`);
+    r.setProperty('--bar-h', `${barH}px`);
+    document.body.classList.toggle('portrait', portrait);
+  }
+
+  update(g: GameState): void {
+    const set = (id: string, v: string | number) => { const el = $(id); if (el.textContent !== String(v)) el.textContent = String(v); };
+    set('turn-value', g.turn);
+    const vp = totalVP(g);
+    if (vp !== this.lastVP) { set('vp-value', vp); this.lastVP = vp; }
+    set('deck-value', g.deck.length);
+    set('discard-value', g.discard.length);
+    if (g.atk !== this.lastAtk) { set('atk-value', g.atk); this.bump('atk-value'); this.lastAtk = g.atk; }
+    if (g.rec !== this.lastRec) { set('rec-value', g.rec); this.bump('rec-value'); this.lastRec = g.rec; }
+    const pips = (id: string, n: number) => $(id).querySelectorAll('.pip').forEach((p, i) => p.classList.toggle('on', i < n));
+    pips('twist-pips', g.twists);
+    $('hope-track').querySelectorAll<HTMLElement>('.seg').forEach((seg) => {
+      const v = Number(seg.dataset.v);
+      seg.classList.toggle('on', (v > 0 && g.hope >= v) || (v < 0 && g.hope <= v));
+    });
+    set('hope-label', g.hope > 0 ? `Hope ${g.hope}` : g.hope < 0 ? `Fear ${-g.hope}` : 'Hope 0');
+    set('scheme-status', g.schemeDef.status?.(g) ?? '');
+    pips('tactic-pips', g.tactics.length);
+    const idle = g.phase === 'main' && !g.pending && g.queue.length === 0;
+    const heroes = g.hand.some((c) => c.def.kind === 'hero');
+    $<HTMLButtonElement>('btn-playall').disabled = !idle || !heroes;
+    $<HTMLButtonElement>('btn-end').disabled = !idle;
+    $('btn-end').classList.toggle('urge', idle && !heroes && g.atk < 3 && g.rec < 2);
+    const canRec = idle && !g.actedThisTurn && g.hand.some((c) => c.def.kind === 'wound');
+    $('btn-recover').hidden = !canRec;
+    const sp = specialActions(g).filter((a) => a.enabled || a.id !== 'crime' || g.atk >= 1);
+    const spKey = sp.map((a) => `${a.id}:${a.enabled}:${a.label}`).join('|') + (idle ? '' : '#busy');
+    const box = $('specials');
+    if (box.dataset.key !== spKey) {
+      box.dataset.key = spKey;
+      box.innerHTML = '';
+      for (const a of sp) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'act ghost';
+        b.textContent = a.label;
+        b.title = a.detail;
+        b.disabled = !a.enabled || !idle;
+        b.addEventListener('click', () => { this.cb.uiSound(); this.cb.onSpecial(a.id); });
+        box.appendChild(b);
+      }
+    }
+    $('log-list').innerHTML = g.log.slice().reverse().map((l) => `<li>${l}</li>`).join('');
+  }
+
+  private bump(id: string): void {
+    const res = $(id).parentElement!;
+    res.classList.remove('bump');
+    void res.offsetWidth;
+    res.classList.add('bump');
+  }
+
+  clearBanner(): void {
+    window.clearTimeout(this.bannerTimer);
+    $('banner').classList.remove('show');
+  }
+
+  banner(kicker: string, title: string, color: string, dur = 1.3): void {
+    const b = $('banner');
+    b.style.setProperty('--bc', color);
+    $('banner-kicker').textContent = kicker;
+    $('banner-title').textContent = title;
+    b.classList.add('show');
+    window.clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => b.classList.remove('show'), dur * 1000);
+  }
+
+  toast(msg: string): void {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  turnPulse(turn: number): void {
+    this.banner('Villain phase', `TURN ${turn}`, '#2fe0ff', 0.9);
+  }
+
+  powerPing(): void { this.bump('atk-value'); }
+  vpPulse(): void { this.bump('vp-value'); }
+  discardPulse(): void { this.bump('discard-value'); }
+
+  discardScreenPos(): { x: number; y: number } {
+    const r = $('btn-discard').getBoundingClientRect();
+    return { x: r.left + 16, y: r.top + r.height / 2 };
+  }
+
+  setDanger(on: boolean): void { $('vignette').classList.toggle('on', on); }
+
+  promptOpen(): boolean { return !$('modal-prompt').hidden; }
+
+  closePrompt(): void {
+    $('modal-prompt').hidden = true;
+    this.currentPrompt = null;
+  }
+
+  showPrompt(p: Prompt, _toInspectable: (d: CardDef) => Inspectable): void {
+    if (this.currentPrompt === p && this.promptOpen()) return;
+    this.currentPrompt = p;
+    $('prompt-title').textContent = p.title;
+    $('prompt-detail').textContent = p.detail;
+    const grid = $('prompt-cards');
+    grid.innerHTML = '';
+    for (const o of p.options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('aria-label', o.def.name);
+      b.innerHTML = `<img alt="" src="${cardImageURL(o.def)}" />`;
+      b.addEventListener('click', () => { this.cb.uiSound(); this.cb.onPrompt(o.uid); });
+      grid.appendChild(b);
+    }
+    const ch = $('prompt-choices');
+    ch.innerHTML = '';
+    for (const c of p.choices ?? []) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'act primary';
+      b.textContent = c.label;
+      b.addEventListener('click', () => { this.cb.uiSound(); this.cb.onChoice(c.id); });
+      ch.appendChild(b);
+    }
+    grid.hidden = p.options.length === 0;
+    $('prompt-skip').hidden = !p.optional;
+    $('modal-prompt').hidden = false;
+  }
+
+  inspect(item: Inspectable, action: { label: string; target: unknown } | null, note = ''): void {
+    const d = item.def;
+    $<HTMLImageElement>('inspect-img').src = cardImageURL(d);
+    $('inspect-title').textContent = d.name;
+    $('inspect-sub').textContent = subtitle(d);
+    const body = d.kind === 'scheme' ? `Setup: ${plainText(d.setupText)} ${plainText(d.text)} ${plainText(d.evilText)}` : plainText(d.text);
+    $('inspect-text').textContent = [body, note].filter(Boolean).join(' — ');
+    const a = $('inspect-action');
+    a.hidden = !action;
+    if (action) { a.textContent = action.label; this.inspectTarget = action.target; }
+    this.preview(null);
+    this.open('modal-inspect');
+  }
+
+  info(title: string, text: string): void {
+    $('list-title').textContent = title;
+    $('list-body').innerHTML = `<p>${text}</p>`;
+    this.open('modal-list');
+  }
+
+  list(title: string, items: Inspectable[]): void {
+    $('list-title').textContent = title;
+    const body = $('list-body');
+    body.innerHTML = '';
+    if (!items.length) body.innerHTML = '<p>Empty.</p>';
+    const grid = document.createElement('div');
+    grid.className = 'card-grid';
+    const counts = new Map<string, { def: CardDef; n: number }>();
+    for (const it of items) {
+      const e = counts.get(it.def.id);
+      if (e) e.n += 1; else counts.set(it.def.id, { def: it.def, n: 1 });
+    }
+    for (const { def, n } of counts.values()) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `<img alt="${def.name}" src="${cardImageURL(def)}" />${n > 1 ? `<span class="tag">×${n}</span>` : ''}`;
+      b.addEventListener('click', () => this.inspect({ def }, null));
+      grid.appendChild(b);
+    }
+    body.appendChild(grid);
+    this.open('modal-list');
+  }
+
+  preview(def: CardDef | null): void {
+    const p = $('preview');
+    if (!def) { p.classList.remove('show'); return; }
+    const img = p.querySelector('img')!;
+    const src = cardImageURL(def);
+    if (img.getAttribute('src') !== src) img.src = src;
+    p.classList.add('show');
+  }
+
+  togglePause(force?: boolean): void {
+    const m = $('modal-pause');
+    const next: boolean = force ?? !!m.hidden;
+    m.hidden = !next;
+    this.cb.onPause(next);
+  }
+}

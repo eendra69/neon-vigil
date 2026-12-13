@@ -1,0 +1,140 @@
+{
+  "url": "http://127.0.0.1:5188",
+  "mode": "mobile",
+  "state": "complete",
+  "requestedState": "complete",
+  "appliedState": "complete",
+  "runId": "pass-7",
+  "seed": 42,
+  "screenshotPath": "artifacts/pass-7/mobile-complete.png",
+  "gpu": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "softwareRendered": true
+  },
+  "result": {
+    "ok": true,
+    "reason": "nonblank",
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 664
+    },
+    "drawingBuffer": {
+      "width": 585,
+      "height": 996
+    },
+    "alphaPixels": 4111,
+    "variance": 254,
+    "colorBuckets": 132,
+    "metrics": {
+      "colorBuckets": 171,
+      "colorEntropyBits": 3.71,
+      "edgeDensity": 0.233,
+      "luminance": {
+        "mean": 25.9,
+        "p5": 4.3,
+        "p95": 135.2,
+        "contrast": 130.9
+      },
+      "dominantColorShare": 0.31,
+      "nonBackgroundShare": 0.69
+    },
+    "renderBudget": {
+      "tier": "mobile",
+      "note": "starting-point budget; adjust per game and document overrides",
+      "rows": [
+        {
+          "metric": "calls",
+          "actual": 142,
+          "limit": 150,
+          "ok": true
+        },
+        {
+          "metric": "triangles",
+          "actual": 6174,
+          "limit": 300000,
+          "ok": true
+        },
+        {
+          "metric": "geometries",
+          "actual": 61,
+          "limit": 200,
+          "ok": true
+        },
+        {
+          "metric": "textures",
+          "actual": 54,
+          "limit": 40,
+          "ok": false
+        }
+      ],
+      "withinBudget": false
+    },
+    "diagnostics": {
+      "frame": 12,
+      "elapsed": 0.39554999999995344,
+      "score": 20,
+      "targetScore": 4,
+      "complete": false,
+      "screen": "end",
+      "fps": 60,
+      "dprCap": 1.5,
+      "quality": 1,
+      "dying": 0,
+      "scheduled": 0,
+      "game": {
+        "phase": "lost",
+        "turn": 22,
+        "atk": 0,
+        "rec": 0,
+        "hand": 7,
+        "deck": 18,
+        "discard": 11,
+        "city": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "twists": 7,
+        "escaped": 0,
+        "hope": 3,
+        "mastermind": "Commander Rime",
+        "scheme": "Poison the Water Supply",
+        "minions": 0,
+        "frozen": 4,
+        "tactics": 3,
+        "pending": null,
+        "views": 12
+      },
+      "player": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "speed": 0
+      },
+      "renderer": {
+        "calls": 142,
+        "triangles": 6174,
+        "geometries": 61,
+        "textures": 54
+      },
+      "canvas": {
+        "clientWidth": 390,
+        "clientHeight": 664,
+        "width": 585,
+        "height": 996,
+        "dpr": 1.5
+      }
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0
+}

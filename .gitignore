@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.zip
+artifacts/shots/
+artifacts/pass-[1-6]/
+# Source material from the publisher stays local (copyrighted); see HANDOFF.md.
+data/*.pdf
+data/*.xlsx

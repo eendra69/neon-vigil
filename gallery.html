@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{background:#111;margin:0;display:flex;flex-wrap:wrap;gap:8px;padding:8px}canvas{width:200px;height:auto}</style></head>
+<body><script type="module">
+import '@fontsource/oxanium/700.css'; import '@fontsource/oxanium/800.css'; import '@fontsource/barlow-semi-condensed/600.css';
+import { drawCard, drawCardBack, loadFonts } from '/src/render/CardArt.ts';
+import * as C from '/src/game/cards.ts';
+await loadFonts();
+const defs=[...C.HEROES,...C.STARTERS,C.SUPPORT,C.SIDEKICK,...C.VILLAINS,C.HENCHMAN,C.BYSTANDER,C.WOUND,C.STRIKE,C.TWIST,C.MASTERMIND,C.SCHEME,...C.TACTICS];
+for(const d of defs) document.body.appendChild(drawCard(d));
+document.body.appendChild(drawCardBack()); window.__done=true;
+</script></body></html>

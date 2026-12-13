@@ -1,0 +1,140 @@
+{
+  "url": "http://127.0.0.1:5188",
+  "mode": "mobile",
+  "state": "midgame",
+  "requestedState": "midgame",
+  "appliedState": "midgame",
+  "runId": "pass-7",
+  "seed": 42,
+  "screenshotPath": "artifacts/pass-7/mobile-midgame.png",
+  "gpu": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "softwareRendered": true
+  },
+  "result": {
+    "ok": true,
+    "reason": "nonblank",
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 664
+    },
+    "drawingBuffer": {
+      "width": 585,
+      "height": 996
+    },
+    "alphaPixels": 4111,
+    "variance": 255,
+    "colorBuckets": 356,
+    "metrics": {
+      "colorBuckets": 585,
+      "colorEntropyBits": 5.44,
+      "edgeDensity": 0.418,
+      "luminance": {
+        "mean": 33.8,
+        "p5": 1.8,
+        "p95": 125.6,
+        "contrast": 123.8
+      },
+      "dominantColorShare": 0.214,
+      "nonBackgroundShare": 0.786
+    },
+    "renderBudget": {
+      "tier": "mobile",
+      "note": "starting-point budget; adjust per game and document overrides",
+      "rows": [
+        {
+          "metric": "calls",
+          "actual": 149,
+          "limit": 150,
+          "ok": true
+        },
+        {
+          "metric": "triangles",
+          "actual": 6428,
+          "limit": 300000,
+          "ok": true
+        },
+        {
+          "metric": "geometries",
+          "actual": 61,
+          "limit": 200,
+          "ok": true
+        },
+        {
+          "metric": "textures",
+          "actual": 55,
+          "limit": 40,
+          "ok": false
+        }
+      ],
+      "withinBudget": false
+    },
+    "diagnostics": {
+      "frame": 11,
+      "elapsed": 0.3517199999999069,
+      "score": 0,
+      "targetScore": 4,
+      "complete": false,
+      "screen": "play",
+      "fps": 60,
+      "dprCap": 1.5,
+      "quality": 1,
+      "dying": 0,
+      "scheduled": 0,
+      "game": {
+        "phase": "main",
+        "turn": 7,
+        "atk": 0,
+        "rec": 0,
+        "hand": 6,
+        "deck": 12,
+        "discard": 0,
+        "city": [
+          "Loyal Goon:3",
+          "Scorcher:6",
+          "Stormcaller:6",
+          "Loyal Goon:3",
+          null
+        ],
+        "twists": 2,
+        "escaped": 0,
+        "hope": 0,
+        "mastermind": "Commander Rime",
+        "scheme": "Poison the Water Supply",
+        "minions": 0,
+        "frozen": 0,
+        "tactics": 4,
+        "pending": null,
+        "views": 15
+      },
+      "player": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "speed": 0
+      },
+      "renderer": {
+        "calls": 149,
+        "triangles": 6428,
+        "geometries": 61,
+        "textures": 55
+      },
+      "canvas": {
+        "clientWidth": 390,
+        "clientHeight": 664,
+        "width": 585,
+        "height": 996,
+        "dpr": 1.5
+      }
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0
+}

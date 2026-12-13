@@ -1,0 +1,140 @@
+{
+  "url": "http://127.0.0.1:5188",
+  "mode": "mobile",
+  "state": "epic",
+  "requestedState": "epic",
+  "appliedState": "epic",
+  "runId": "pass-7",
+  "seed": 42,
+  "screenshotPath": "artifacts/pass-7/mobile-epic.png",
+  "gpu": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "softwareRendered": true
+  },
+  "result": {
+    "ok": true,
+    "reason": "nonblank",
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 664
+    },
+    "drawingBuffer": {
+      "width": 585,
+      "height": 996
+    },
+    "alphaPixels": 4111,
+    "variance": 255,
+    "colorBuckets": 355,
+    "metrics": {
+      "colorBuckets": 598,
+      "colorEntropyBits": 5.41,
+      "edgeDensity": 0.419,
+      "luminance": {
+        "mean": 33.8,
+        "p5": 1.8,
+        "p95": 123.2,
+        "contrast": 121.4
+      },
+      "dominantColorShare": 0.219,
+      "nonBackgroundShare": 0.781
+    },
+    "renderBudget": {
+      "tier": "mobile",
+      "note": "starting-point budget; adjust per game and document overrides",
+      "rows": [
+        {
+          "metric": "calls",
+          "actual": 146,
+          "limit": 150,
+          "ok": true
+        },
+        {
+          "metric": "triangles",
+          "actual": 6350,
+          "limit": 300000,
+          "ok": true
+        },
+        {
+          "metric": "geometries",
+          "actual": 61,
+          "limit": 200,
+          "ok": true
+        },
+        {
+          "metric": "textures",
+          "actual": 56,
+          "limit": 40,
+          "ok": false
+        }
+      ],
+      "withinBudget": false
+    },
+    "diagnostics": {
+      "frame": 11,
+      "elapsed": 0.34826399999990687,
+      "score": 0,
+      "targetScore": 4,
+      "complete": false,
+      "screen": "play",
+      "fps": 60,
+      "dprCap": 1.5,
+      "quality": 1,
+      "dying": 0,
+      "scheduled": 0,
+      "game": {
+        "phase": "main",
+        "turn": 1,
+        "atk": 0,
+        "rec": 0,
+        "hand": 6,
+        "deck": 6,
+        "discard": 0,
+        "city": [
+          "Looking-Glass:2",
+          "Loyal Goon:3",
+          "Loyal Goon:3",
+          null,
+          null
+        ],
+        "twists": 0,
+        "escaped": 0,
+        "hope": 0,
+        "mastermind": "Epic Commander Rime",
+        "scheme": "Poison the Water Supply",
+        "minions": 0,
+        "frozen": 0,
+        "tactics": 4,
+        "pending": null,
+        "views": 14
+      },
+      "player": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "speed": 0
+      },
+      "renderer": {
+        "calls": 146,
+        "triangles": 6350,
+        "geometries": 61,
+        "textures": 56
+      },
+      "canvas": {
+        "clientWidth": 390,
+        "clientHeight": 664,
+        "width": 585,
+        "height": 996,
+        "dpr": 1.5
+      }
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0
+}

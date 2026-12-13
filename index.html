@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#07060f" />
+    <meta name="description" content="Neon Vigil — a solo deckbuilding game. Recruit Wardens, hold Halcyon City, and bring down the Mastermind." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 28 13 16 30 4 13Z' fill='none' stroke='%232fe0ff' stroke-width='3'/%3E%3C/svg%3E" />
+    <title>Neon Vigil — Wardens of Halcyon</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="game-canvas" aria-label="Neon Vigil game table"></canvas>
+      <div id="flash" aria-hidden="true"></div>
+      <div id="vignette" aria-hidden="true"></div>
+
+      <!-- Top HUD -->
+      <header id="hud-top" class="hud" hidden>
+        <div class="cluster threat" aria-label="Threat">
+          <div class="meter-row" id="twist-row" title="Scheme Twists revealed">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 6 6 0 0 1 0-12 4 4 0 0 0 0-8Z"/></svg>
+            <span class="lbl">Twists</span>
+            <div class="pips" id="twist-pips"></div>
+          </div>
+          <div class="meter-row" title="Hope / Fear track — Inspire Hope moves right, Inspire Fear moves left">
+            <svg class="ico hope-ico" viewBox="0 0 24 24"><path d="M12 2 15 9h7l-5.6 4.3L18.5 21 12 16.6 5.5 21l2.1-7.7L2 9h7z"/></svg>
+            <span class="lbl" id="hope-label">Hope</span>
+            <div class="hope-track" id="hope-track"></div>
+          </div>
+          <div class="scheme-status" id="scheme-status"></div>
+        </div>
+        <div id="turn-badge" class="cluster turn"><span class="lbl">Turn</span><strong id="turn-value" class="num">1</strong></div>
+        <div class="cluster score">
+          <div class="meter-row" title="Mastermind tactics remaining">
+            <span class="lbl">Mastermind</span>
+            <div class="pips diamonds" id="tactic-pips"></div>
+          </div>
+          <div class="vp"><span class="lbl">VP</span><strong id="vp-value" class="num">0</strong></div>
+        </div>
+        <div class="icon-buttons">
+          <button id="btn-log" class="icon-btn" type="button" aria-label="Event log"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg></button>
+          <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path id="sound-path" d="M4 9v6h4l5 4V5L8 9zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg></button>
+          <button id="btn-menu" class="icon-btn" type="button" aria-label="Pause menu"><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+        </div>
+      </header>
+
+      <div id="banner" aria-live="polite"><div class="banner-inner"><small id="banner-kicker"></small><strong id="banner-title"></strong></div></div>
+      <div id="toast" aria-live="polite"></div>
+
+      <!-- Bottom HUD -->
+      <section id="hud-bottom" class="hud" hidden>
+        <div class="piles">
+          <button id="btn-deck" class="pile" type="button" aria-label="Draw pile"><span class="pile-ico deck"></span><span class="num" id="deck-value">0</span><span class="lbl">Deck</span></button>
+          <button id="btn-discard" class="pile" type="button" aria-label="Discard pile"><span class="pile-ico discard"></span><span class="num" id="discard-value">0</span><span class="lbl">Discard</span></button>
+        </div>
+        <div class="resources">
+          <div class="res atk" title="Attack — fight Villains and the Architect"><svg viewBox="0 0 24 24"><path d="M12 1 22 9l-4 13H6L2 9z"/></svg><strong id="atk-value" class="num">0</strong><span class="lbl">Attack</span></div>
+          <div class="res rec" title="Recruit — gain Heroes from HQ"><svg viewBox="0 0 24 24"><path d="m12 1 3 7.5 8 .6-6.1 5.2 1.9 7.8L12 18l-6.8 4.1 1.9-7.8L1 9.1l8-.6z"/></svg><strong id="rec-value" class="num">0</strong><span class="lbl">Recruit</span></div>
+        </div>
+        <div id="specials" class="specials"></div>
+        <div class="actions">
+          <button id="btn-recover" class="act ghost" type="button" hidden>Recover</button>
+          <button id="btn-playall" class="act ghost" type="button">Play All</button>
+          <button id="btn-end" class="act primary" type="button">End Turn</button>
+        </div>
+      </section>
+
+      <aside id="preview" aria-hidden="true"><img alt="" /></aside>
+
+      <!-- Modals -->
+      <div id="modal-prompt" class="modal" hidden role="dialog" aria-modal="true">
+        <div class="panel wide">
+          <h2 id="prompt-title"></h2>
+          <p id="prompt-detail"></p>
+          <div id="prompt-cards" class="card-grid"></div>
+          <div id="prompt-choices" class="choices"></div>
+          <div class="row"><button id="prompt-skip" class="act ghost" type="button">Skip</button></div>
+        </div>
+      </div>
+      <div id="modal-inspect" class="modal" hidden role="dialog" aria-modal="true">
+        <div class="panel inspect">
+          <img id="inspect-img" alt="" />
+          <div class="inspect-side">
+            <h2 id="inspect-title"></h2>
+            <p id="inspect-sub"></p>
+            <p id="inspect-text"></p>
+            <div class="row"><button id="inspect-action" class="act primary" type="button" hidden></button><button id="inspect-close" class="act ghost" type="button">Close</button></div>
+          </div>
+        </div>
+      </div>
+      <div id="modal-list" class="modal" hidden role="dialog" aria-modal="true">
+        <div class="panel wide">
+          <h2 id="list-title"></h2>
+          <div id="list-body"></div>
+          <div class="row"><button id="list-close" class="act ghost" type="button">Close</button></div>
+        </div>
+      </div>
+      <div id="modal-pause" class="modal" hidden role="dialog" aria-modal="true">
+        <div class="panel narrow">
+          <h2>Paused</h2>
+          <div class="stack">
+            <button id="pause-resume" class="act primary" type="button">Resume</button>
+            <button id="pause-howto" class="act ghost" type="button">How to Play</button>
+            <button id="pause-restart" class="act ghost" type="button">Restart Run</button>
+            <button id="pause-quit" class="act ghost" type="button">Quit to Title</button>
+          </div>
+          <label class="slider"><span>Music</span><input id="vol-music" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
+          <label class="slider"><span>Effects</span><input id="vol-sfx" type="range" min="0" max="1" step="0.05" value="0.8" /></label>
+          <label class="check"><input id="opt-motion" type="checkbox" /><span>Reduce motion &amp; flashes</span></label>
+        </div>
+      </div>
+      <div id="modal-howto" class="modal" hidden role="dialog" aria-modal="true">
+        <div class="panel wide howto">
+          <h2>How to Play</h2>
+          <div class="howto-grid">
+            <div><b>1 · Villains move</b><p>Each turn starts by playing the top card of the Villain Deck. Villains enter the <em>Sewers</em> and push others toward the <em>Bridge</em>. Pushed off the Bridge, they escape — each escape KOs an HQ Hero costing 6 or less and costs you 1 point.</p></div>
+            <div><b>2 · Play your hand</b><p>Play six cards for <span class="t-atk">Attack</span> and <span class="t-rec">Recruit</span>. Class tags like <span class="t-tech">TECH</span> only trigger if you already played that class this turn. Team tags count your team's cards.</p></div>
+            <div><b>3 · Fight &amp; recruit</b><p>Tap a glowing Villain to defeat it. Tap a glowing HQ Hero to recruit it. Frozen HQ spaces must be thawed with Attack. Leftover Recruit buys Support or one Sidekick per turn.</p></div>
+            <div><b>4 · Defeat the Mastermind</b><p>Fight the Mastermind as often as you can afford to claim its Tactics; each one resolves its effect. Claim all four to win. Each Scheme has its own "Evil Wins" condition — that is how you lose.</p></div>
+            <div><b>Hope &amp; Fear</b><p>Cards Inspire Hope (right) or Fear (left). Hope past the end draws you a card; Fear past the end makes you discard. Once per turn, <b>Fight Crime</b>: spend 3 Attack to move the track either way.</p></div>
+            <div><b>Threats &amp; scoring</b><p><b>Master Strike:</b> the Mastermind's own attack. <b>Scheme Twist:</b> advances the Scheme. Wounds clog your hand — <b>Recover</b> KOs them if you haven't fought or recruited yet. Score = VP − 3 per Twist − 1 per escaped Villain or Bystander.</p></div>
+          </div>
+          <p class="hint">Long-press or right-click any card to inspect it. Keyboard: <kbd>Space</kbd> play all · <kbd>E</kbd> end turn · <kbd>Esc</kbd> pause.</p>
+          <div class="row"><button id="howto-close" class="act primary" type="button">Got it</button></div>
+        </div>
+      </div>
+      <div id="modal-setup" class="modal" hidden role="dialog" aria-modal="true">
+        <div class="panel wide setup">
+          <h2>Custom Setup</h2>
+          <div class="setup-grid">
+            <label><span>Mastermind</span><select id="sel-mm"></select></label>
+            <label><span>Scheme</span><select id="sel-scheme"></select></label>
+            <label><span>Villain Group</span><select id="sel-villain"></select></label>
+            <label><span>Henchmen</span><select id="sel-hench"></select></label>
+            <label><span>Hero 1</span><select id="sel-h0" class="sel-hero"></select></label>
+            <label><span>Hero 2</span><select id="sel-h1" class="sel-hero"></select></label>
+            <label><span>Hero 3</span><select id="sel-h2" class="sel-hero"></select></label>
+          </div>
+          <p class="hint" id="setup-note">The Mastermind always leads its own Villain Group or Henchmen. A Scheme's own requirements take priority.</p>
+          <div class="row"><button id="setup-go" class="act primary" type="button">Start</button><button id="setup-close" class="act ghost" type="button">Cancel</button></div>
+        </div>
+      </div>
+      <div id="modal-log" class="modal" hidden role="dialog" aria-modal="true">
+        <div class="panel narrow"><h2>Event Log</h2><ol id="log-list"></ol><div class="row"><button id="log-close" class="act ghost" type="button">Close</button></div></div>
+      </div>
+
+      <!-- Title / end / loading -->
+      <section id="screen-title" class="screen" hidden>
+        <div class="title-wrap">
+          <div class="logo"><span class="logo-mark"></span><h1>NEON<br />VIGIL</h1><p class="tag">Wardens of Halcyon</p></div>
+          <p class="pitch">A Mastermind is taking Halcyon City block by block. Recruit three Warden heroes, hold the line, and break the Mastermind before its Scheme comes to pass.</p>
+          <div class="stack">
+            <button id="title-play" class="act primary big" type="button">First Game</button>
+            <button id="title-random" class="act ghost" type="button">Random Setup</button>
+            <button id="title-custom" class="act ghost" type="button">Custom Setup</button>
+            <button id="title-howto" class="act ghost" type="button">How to Play</button>
+          </div>
+          <div class="opts">
+            <label class="check epic"><input id="opt-epic" type="checkbox" /><span>Epic Mastermind</span></label>
+            <label class="check epic" title="Normal: Mastermind −3 Strength, The Reckoning allows 5 escapes. Rulebook: printed solo rules, unchanged."><input id="opt-rulebook" type="checkbox" /><span>Rulebook difficulty</span></label>
+          </div>
+          <p class="setup-line" id="setup-line"></p>
+          <p class="best" id="best-line"></p>
+        </div>
+      </section>
+      <section id="screen-end" class="screen" hidden>
+        <div class="panel end">
+          <small id="end-kicker"></small>
+          <h2 id="end-title"></h2>
+          <p id="end-reason"></p>
+          <div class="stats" id="end-stats"></div>
+          <div class="stack">
+            <button id="end-again" class="act primary big" type="button">Play Again</button>
+            <button id="end-title-btn" class="act ghost" type="button">Title Screen</button>
+          </div>
+        </div>
+      </section>
+      <section id="screen-loading" class="screen">
+        <div class="loader"><span class="logo-mark spin"></span><p>Initializing holo-table…</p></div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
