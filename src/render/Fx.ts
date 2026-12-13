@@ -8,8 +8,8 @@ const pVert = /* glsl */ `
   void main(){ vColor=aColor; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=aSize*uScale/max(0.1,-mv.z); gl_Position=projectionMatrix*mv; }`;
 const pFrag = /* glsl */ `
   varying vec4 vColor;
-  void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; float core=exp(-r*r*40.0); float halo=exp(-r*r*10.0)*0.6;
-    float a=(core+halo)*vColor.a; gl_FragColor=vec4(vColor.rgb*(1.0+core*1.5)*a, a); }`;
+  void main(){ vec2 d=gl_PointCoord-0.5; float r=length(d); if(r>0.5) discard; float ink=step(0.34,r); vec3 c=mix(vColor.rgb, vec3(0.08,0.07,0.06), ink);
+    gl_FragColor=vec4(c, vColor.a); }`;
 
 interface Ring { mesh: THREE.Mesh; life: number; max: number; grow: number; mat: THREE.ShaderMaterial }
 interface Bolt { line: THREE.Line; life: number; max: number }
@@ -17,11 +17,12 @@ interface Slash { mesh: THREE.Mesh; life: number; max: number; mat: THREE.Shader
 
 const ringFrag = /* glsl */ `varying vec2 vUv; uniform vec3 uColor; uniform float uT;
   void main(){ float r=length(vUv-0.5)*2.0; float w=0.06+0.12*(1.0-uT); float band=exp(-pow((r-0.85)/w,2.0)); float inner=smoothstep(0.85,0.0,r)*0.15*(1.0-uT);
-  float a=(band+inner)*(1.0-uT); gl_FragColor=vec4(uColor*a*2.0,a);} `;
+  float hw=0.04+0.06*(1.0-uT); float b=step(abs(r-0.85),hw); float e=step(abs(r-0.85),hw+0.025)-b; float a=(b+e+inner)*(1.0-uT*uT);
+  gl_FragColor=vec4(mix(vec3(0.08,0.07,0.06), uColor, b+inner), a);} `;
 const slashFrag = /* glsl */ `varying vec2 vUv; uniform vec3 uColor; uniform float uT;
   void main(){ float head = uT*1.6; float x=vUv.x; float vis = smoothstep(head-0.6, head-0.05, x) * (1.0-smoothstep(head-0.05, head, x));
   float core = exp(-pow((vUv.y-0.5)/0.12,2.0)); float a = vis*core*(1.0-smoothstep(0.7,1.0,uT));
-  gl_FragColor=vec4(mix(uColor, vec3(1.0), core*0.6)*a*3.0, a);} `;
+  gl_FragColor=vec4(mix(uColor, vec3(1.0), core*0.6), a);} `;
 const basicVert = /* glsl */ `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `;
 
 export class Fx {
@@ -62,7 +63,7 @@ export class Fx {
     this.geo.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     this.points = new THREE.Points(this.geo, new THREE.ShaderMaterial({
       vertexShader: pVert, fragmentShader: pFrag, uniforms: { uScale: { value: 300 } },
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, blending: THREE.NormalBlending,
     }));
     this.points.frustumCulled = false;
     this.group.add(this.points);
@@ -102,7 +103,7 @@ export class Fx {
   }
 
   ring(at: THREE.Vector3, color: string, radius = 1.5, dur = 0.6, flat = true): void {
-    const mat = new THREE.ShaderMaterial({ vertexShader: basicVert, fragmentShader: ringFrag, uniforms: { uColor: { value: new THREE.Color(color) }, uT: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const mat = new THREE.ShaderMaterial({ vertexShader: basicVert, fragmentShader: ringFrag, uniforms: { uColor: { value: new THREE.Color(color) }, uT: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
     if (flat) mesh.rotation.x = -Math.PI / 2;
     else mesh.lookAt(this.camera.position);
@@ -113,7 +114,7 @@ export class Fx {
   }
 
   slash(at: THREE.Vector3, color: string, angle: number): void {
-    const mat = new THREE.ShaderMaterial({ vertexShader: basicVert, fragmentShader: slashFrag, uniforms: { uColor: { value: new THREE.Color(color) }, uT: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const mat = new THREE.ShaderMaterial({ vertexShader: basicVert, fragmentShader: slashFrag, uniforms: { uColor: { value: new THREE.Color(color) }, uT: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide });
     // curved ribbon
     const segs = 24;
     const geo = new THREE.PlaneGeometry(1, 1, segs, 1);
@@ -142,7 +143,7 @@ export class Fx {
       if (i > 0 && i < n) p.add(new THREE.Vector3((this.rng() - 0.5) * 0.6, (this.rng() - 0.5) * 0.6, (this.rng() - 0.5) * 0.6).multiplyScalar(Math.sin(Math.PI * t) * 1.4));
       pts.push(p);
     }
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: new THREE.Color(color).multiplyScalar(4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: new THREE.Color(color), transparent: true, blending: THREE.NormalBlending, depthWrite: false }));
     this.group.add(line);
     this.bolts.push({ line, life: 0, max: dur });
   }
@@ -190,9 +191,9 @@ export class Fx {
       fragmentShader: `varying vec2 vUv; uniform vec3 uColor; uniform float uT;
         void main(){ float fade = (1.0 - vUv.y) * (1.0 - vUv.y); float edge = pow(max(0.0001, sin(vUv.x * 3.14159)), 6.0);
           float body = (0.25 + edge * 0.75) * fade; float life = smoothstep(0.0, 0.15, uT) * (1.0 - smoothstep(0.45, 1.0, uT));
-          float a = body * life; gl_FragColor = vec4(mix(uColor, vec3(1.0), edge * fade * 0.5) * a * 2.2, a); }`,
+          float a = body * life; gl_FragColor = vec4(mix(uColor, vec3(1.0), edge * fade * 0.5), a * 0.85); }`,
       uniforms: { uColor: { value: new THREE.Color(color) }, uT: { value: 0 } },
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide,
     });
     const geo = new THREE.CylinderGeometry(0.55, 0.62, height, 24, 1, true);
     geo.translate(0, height / 2, 0);

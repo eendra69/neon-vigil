@@ -236,3 +236,10 @@ Its win rate stayed at about 18%, so the cause was the rules, not the bot. Diagn
 - Engine helper `teamTriggers(g, card)` in `src/game/rules.ts` uses the same rule as play resolution.
 - Test hooks `teamDemo()` and `handInfo()`; capture script `scripts/team-badges.mjs` → `artifacts/pass-10/{desktop,mobile}-{before,after}.png` (0 console errors).
 - Checks: tsc clean, build OK, Playwright 4/4, random sim of 100 games with no errors (44% win).
+
+## Pass 11: bright 1990s comic theme
+- **World** (`src/render/Environment.ts`): daytime sky shader (cobalt to pale horizon, sun rays, Ben-Day band), toon-shaded colourful skyline with black ink hulls, inked cloud billboards, comic-page tabletop, panel-style slots with ink borders, solid comic rings. Rain removed.
+- **Lighting/post**: Neutral tone mapping at exposure 1.0, hemisphere 0.75 + spot 45 + sun 0.45, bloom reduced to 0.12 at threshold 1.6. FX and card glow switched from additive to normal blending with ink rims so they read on a light background.
+- **Cards** (`src/render/CardArt.ts`): flat class-colour body with dots, white caption title in Bangers, daytime art window (sunburst, clouds, flat buildings), coloured figures with cel shading, 12-tap ink outline, domino masks and comic energy bursts, cream text box with ink text, inked badges, sunburst card back. Cards drawn before fonts load are redrawn (`refreshCardTextures`, `refreshLabels`).
+- **HUD** (`src/styles.css` comic layer): paper panels, 3–4 px ink borders, hard offset shadows, Bangers lettering, yellow primary buttons, comic logo.
+- Checks: tsc clean, build OK, Playwright 4/4, canvas inspector pass-11 8/8 PASS (texture count still over budget, 53–61, same tradeoff as before), `check_evidence.py` 8/8. State captures in `artifacts/pass-11/desk` and `artifacts/pass-11/mob`.

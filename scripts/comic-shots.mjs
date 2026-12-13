@@ -1,0 +1,21 @@
+import { chromium, devices } from '@playwright/test';
+const [out, kind] = process.argv.slice(2);
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--ignore-gpu-blocklist'] });
+const ctx = kind === 'mobile' ? await b.newContext({ ...devices['iPhone 13'] }) : await b.newContext({ viewport: { width: 1440, height: 900 } });
+const p = await ctx.newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+const H = (fn, arg) => p.evaluate(fn, arg);
+await p.goto('http://127.0.0.1:5188/');
+await p.waitForFunction(() => window.__THREE_GAME_DIAGNOSTICS__?.screen === 'title', null, { timeout: 20000 });
+await p.waitForTimeout(1500); await p.screenshot({ path: `${out}-title.png` });
+await p.click('#title-play'); await p.waitForTimeout(3000);
+await H(() => window.__THREE_GAME_TEST_HOOKS__.setState('midgame')); await p.waitForTimeout(1800);
+await H(() => window.__THREE_GAME_TEST_HOOKS__.act('playAll')); await p.waitForTimeout(1200);
+for (let k = 0; k < 4 && await p.isVisible('#modal-prompt'); k++) { await p.click('#prompt-cards button, #prompt-choices button >> nth=0').catch(() => {}); await p.waitForTimeout(400); }
+await p.waitForTimeout(800);
+await p.screenshot({ path: `${out}-play.png` });
+const pos = await H(() => window.__THREE_GAME_TEST_HOOKS__.screenPos('mastermind', 0));
+await p.mouse.move(pos.x, pos.y); await p.mouse.down(); await p.waitForTimeout(600); await p.mouse.up(); await p.waitForTimeout(400);
+await p.screenshot({ path: `${out}-inspect.png` });
+console.log('errors', errs);
+await b.close();

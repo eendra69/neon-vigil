@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "runId": "pass-7",
+  "runId": "pass-11",
   "captures": [
-    { "mode": "desktop", "state": "active-play", "report": "artifacts/pass-7/desktop-active-play.json" },
-    { "mode": "mobile", "state": "active-play", "report": "artifacts/pass-7/mobile-active-play.json" },
-    { "mode": "desktop", "state": "midgame", "report": "artifacts/pass-7/desktop-midgame.json" },
-    { "mode": "mobile", "state": "midgame", "report": "artifacts/pass-7/mobile-midgame.json" },
-    { "mode": "desktop", "state": "random", "report": "artifacts/pass-7/desktop-random.json" },
-    { "mode": "mobile", "state": "epic", "report": "artifacts/pass-7/mobile-epic.json" },
-    { "mode": "desktop", "state": "defeat", "report": "artifacts/pass-7/desktop-defeat.json" },
-    { "mode": "mobile", "state": "complete", "report": "artifacts/pass-7/mobile-complete.json" }
+    { "mode": "desktop", "state": "active-play", "report": "artifacts/pass-11/desktop-active-play.json" },
+    { "mode": "mobile", "state": "active-play", "report": "artifacts/pass-11/mobile-active-play.json" },
+    { "mode": "desktop", "state": "midgame", "report": "artifacts/pass-11/desktop-midgame.json" },
+    { "mode": "mobile", "state": "midgame", "report": "artifacts/pass-11/mobile-midgame.json" },
+    { "mode": "desktop", "state": "random", "report": "artifacts/pass-11/desktop-random.json" },
+    { "mode": "mobile", "state": "epic", "report": "artifacts/pass-11/mobile-epic.json" },
+    { "mode": "desktop", "state": "defeat", "report": "artifacts/pass-11/desktop-defeat.json" },
+    { "mode": "mobile", "state": "complete", "report": "artifacts/pass-11/mobile-complete.json" }
   ]
 }

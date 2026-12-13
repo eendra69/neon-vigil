@@ -6,6 +6,17 @@ export const ART_W = 512;
 export const ART_H = 716;
 const HEAD = '"Oxanium", "Segoe UI", sans-serif';
 const BODY = '"Barlow Semi Condensed", "Segoe UI", sans-serif';
+const TITLE = '"Bangers", "Oxanium", "Segoe UI", sans-serif';
+const INK = '#14110f';
+const PAPER = '#fffaf0';
+
+/** Lighten (f > 0) or darken (f < 0) a #rrggbb colour. */
+function shade(hex: string, f: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const ch = (v: number) => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f));
+  const r = ch((n >> 16) & 255); const g = ch((n >> 8) & 255); const b = ch(n & 255);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -46,80 +57,70 @@ function hexA(hex: string, a: number): string {
 // ---------------- scene ----------------
 
 function drawSkyline(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette, rng: () => number): void {
+  // bright comic daytime: flat sky, sunburst rays, puffy inked clouds, flat-coloured buildings with ink outlines
+  const skyTop = pal.villain ? '#ffb347' : '#5ab8ff';
+  const skyLow = pal.villain ? '#fff07a' : '#d8f2ff';
   const sky = ctx.createLinearGradient(0, y, 0, y + h);
-  sky.addColorStop(0, pal.sky1);
-  sky.addColorStop(0.62, hexA(pal.sky2, 0.55));
-  sky.addColorStop(1, hexA(pal.sky2, 0.9));
-  ctx.fillStyle = '#05060a';
-  ctx.fillRect(x, y, w, h);
+  sky.addColorStop(0, skyTop);
+  sky.addColorStop(1, skyLow);
   ctx.fillStyle = sky;
   ctx.fillRect(x, y, w, h);
-
-  // light shafts
+  // sunburst behind the figure
+  const cx = x + w / 2;
+  const cy = y + h * 0.42;
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 4; i += 1) {
-    const cx = x + rng() * w;
-    const g = ctx.createLinearGradient(cx, y, cx + 40, y + h);
-    g.addColorStop(0, hexA(pal.accent, 0.0));
-    g.addColorStop(0.5, hexA(pal.accent, 0.08));
-    g.addColorStop(1, hexA(pal.accent, 0.0));
-    ctx.fillStyle = g;
+  ctx.fillStyle = hexA(shade(pal.accent, 0.35), 0.45);
+  for (let i = 0; i < 16; i += 1) {
+    const a0 = (i / 16) * Math.PI * 2;
+    const a1 = a0 + Math.PI / 16;
     ctx.beginPath();
-    ctx.moveTo(cx - 10, y);
-    ctx.lineTo(cx + 20, y);
-    ctx.lineTo(cx + 120 * (rng() - 0.3), y + h);
-    ctx.lineTo(cx - 80 * rng(), y + h);
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(a0) * w, cy + Math.sin(a0) * w);
+    ctx.lineTo(cx + Math.cos(a1) * w, cy + Math.sin(a1) * w);
+    ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
-
-  // moon / halo disk
-  const mx = x + w * (0.25 + rng() * 0.5);
-  const my = y + h * (0.18 + rng() * 0.15);
-  const halo = ctx.createRadialGradient(mx, my, 4, mx, my, 120);
-  halo.addColorStop(0, hexA(pal.accent, 0.75));
-  halo.addColorStop(0.2, hexA(pal.accent, 0.25));
-  halo.addColorStop(1, hexA(pal.accent, 0));
-  ctx.fillStyle = halo;
-  ctx.fillRect(x, y, w, h);
-
-  // three skyline layers
-  for (let layer = 0; layer < 3; layer += 1) {
-    const base = y + h * (0.55 + layer * 0.12);
-    const shade = [0.55, 0.35, 0.15][layer];
-    ctx.fillStyle = `rgba(${8 + layer * 2},${8 + layer * 2},${16 + layer * 3},${0.6 + layer * 0.2})`;
+  // clouds
+  ctx.save();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = INK;
+  ctx.fillStyle = '#ffffff';
+  for (let k = 0; k < 2; k += 1) {
+    const qx = x + w * (0.1 + rng() * 0.8);
+    const qy = y + h * (0.1 + rng() * 0.2);
+    const r = 16 + rng() * 10;
+    ctx.beginPath();
+    for (const [dx, dy, rr] of [[0, 0, 1], [r * 1.1, -r * 0.4, 1.2], [r * 2.2, 0, 0.9]] as const) {
+      ctx.moveTo(qx + dx + r * rr, qy + dy);
+      ctx.arc(qx + dx, qy + dy, r * rr, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+    ctx.fill();
+  }
+  ctx.restore();
+  // two layers of flat buildings
+  const cols = ['#ffd23d', '#ff6a5a', '#5aa8ff', '#6ad48a', '#ff9a3d', '#ffffff', '#ff8ac8', '#b48aff'];
+  for (let layer = 0; layer < 2; layer += 1) {
+    const base = y + h * (0.6 + layer * 0.14);
     let bx = x - 10;
     while (bx < x + w + 10) {
-      const bw = 18 + rng() * (36 - layer * 6);
-      const bh = (40 + rng() * 140) * (1 - layer * 0.25);
-      ctx.fillRect(bx, base - bh, bw, y + h - (base - bh));
-      if (rng() > 0.6) ctx.fillRect(bx + bw / 2 - 1, base - bh - 18 * rng() - 6, 2, 24);
+      const bw = 26 + rng() * 30;
+      const bh = (50 + rng() * 120) * (1 - layer * 0.3);
+      const top = base - bh;
+      const col = cols[Math.floor(rng() * cols.length)];
+      ctx.fillStyle = layer === 0 ? shade(col, 0.45) : col;
+      ctx.fillRect(bx, top, bw, y + h - top);
       // windows
-      ctx.save();
-      for (let wy = base - bh + 6; wy < y + h; wy += 7) {
-        for (let wx = bx + 3; wx < bx + bw - 3; wx += 6) {
-          if (rng() > 0.78) {
-            ctx.fillStyle = rng() > 0.85 ? hexA(pal.accent, 0.9 * shade + 0.1) : `rgba(255,220,160,${0.5 * shade})`;
-            ctx.fillRect(wx, wy, 2.5, 3);
-          }
-        }
+      ctx.fillStyle = layer === 0 ? 'rgba(90,150,220,0.35)' : '#9fd6ff';
+      for (let wy = top + 8; wy < y + h - 6; wy += 13) {
+        for (let wx = bx + 5; wx < bx + bw - 8; wx += 10) ctx.fillRect(wx, wy, 5, 7);
       }
-      ctx.restore();
-      bx += bw + rng() * 4;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = layer === 0 ? 2 : 3;
+      ctx.strokeRect(bx, top, bw, y + h - top + 4);
+      bx += bw + rng() * 6;
     }
-  }
-
-  // rain streaks
-  ctx.strokeStyle = 'rgba(200,220,255,0.10)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 70; i += 1) {
-    const rx = x + rng() * w;
-    const ry = y + rng() * h;
-    ctx.beginPath();
-    ctx.moveTo(rx, ry);
-    ctx.lineTo(rx - 4, ry + 16);
-    ctx.stroke();
   }
 }
 
@@ -152,10 +153,11 @@ function drawFigure(target: Ctx, cx: number, baseY: number, scale: number, art: 
   const lSh: P = [neck[0] - sh, neck[1] + 14];
   const rSh: P = [neck[0] + sh, neck[1] + 14];
 
-  ctx.fillStyle = '#07080d';
-  ctx.strokeStyle = '#07080d';
+  const suit = art.accent.length === 7 ? art.accent : '#ffd23d';
+  const capeCol = pal.villain ? shade(suit, -0.45) : shade(pal.frame.length === 7 ? pal.frame : suit, -0.2);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  ctx.fillStyle = capeCol;
 
   // cape
   if (art.cape) {
@@ -169,6 +171,8 @@ function drawFigure(target: Ctx, cx: number, baseY: number, scale: number, art: 
     ctx.closePath();
     ctx.fill();
   }
+  ctx.fillStyle = suit;
+  ctx.strokeStyle = suit;
 
   // legs
   const legW = 31 * bw;
@@ -291,50 +295,76 @@ function drawFigure(target: Ctx, cx: number, baseY: number, scale: number, art: 
   }
   ctx.fill();
 
-  // halo / eyes / visor (accent emissive details)
+  // cel shading: shadow on the right of the figure, highlight on the left
   ctx.save();
-  ctx.shadowColor = pal.accent;
-  ctx.shadowBlur = 18;
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = 'rgba(20,17,15,0.28)';
+  ctx.beginPath();
+  ctx.moveTo(neck[0] + 6, 0); ctx.lineTo(460, 0); ctx.lineTo(460, 360); ctx.lineTo(hip[0] + 18, 360);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.fillRect(0, 0, lSh[0] + 10, 360);
+  ctx.restore();
+
+  // halo / eyes / visor
+  ctx.save();
   ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = pal.accent;
+  ctx.strokeStyle = '#ffe14d';
   if (art.head === 'halo') {
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.ellipse(hc[0], hc[1] - hr * 1.3, hr * 1.4, hr * 0.45, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (art.head === 'visor' || art.head === 'helm' || art.head === 'drone') {
-    ctx.fillStyle = pal.accent;
-    ctx.fillRect(hc[0] - hr * 0.8, hc[1] - 5, hr * 1.6 + (art.head === 'drone' ? hr : 0), 7);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(hc[0] - hr * 0.5, hc[1] - 3, hr, 3);
-  } else {
-    ctx.fillStyle = pal.villain ? '#ff2d2d' : '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(hc[0] - hr * 0.38 + lean * 10, hc[1] - 2, 5, 2.5, -0.2, 0, Math.PI * 2);
-    ctx.ellipse(hc[0] + hr * 0.38 + lean * 10, hc[1] - 2, 5, 2.5, 0.2, 0, Math.PI * 2);
+  // domino mask band behind the eyes
+  if (art.head === 'mask' || art.head === 'crest' || art.head === 'beak') {
+    ctx.fillStyle = INK;
+    roundRect(ctx, hc[0] - hr * 0.85 + lean * 10, hc[1] - 8, hr * 1.7, 12, 6);
     ctx.fill();
   }
-  // chest sigil
-  ctx.lineWidth = 3;
-  ctx.beginPath();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  if (art.head === 'visor' || art.head === 'helm' || art.head === 'drone') {
+    ctx.fillStyle = pal.villain ? '#ff3d3d' : '#7fe6ff';
+    ctx.fillRect(hc[0] - hr * 0.8, hc[1] - 5, hr * 1.6 + (art.head === 'drone' ? hr : 0), 8);
+    ctx.strokeRect(hc[0] - hr * 0.8, hc[1] - 5, hr * 1.6 + (art.head === 'drone' ? hr : 0), 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(hc[0] - hr * 0.5, hc[1] - 3, hr * 0.5, 3);
+  } else {
+    ctx.fillStyle = pal.villain ? '#ff3d3d' : '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(hc[0] - hr * 0.38 + lean * 10, hc[1] - 2, 6, 3.5, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(hc[0] + hr * 0.38 + lean * 10, hc[1] - 2, 6, 3.5, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // chest emblem: yellow diamond with ink outline
   const sx = (lSh[0] + rSh[0]) / 2;
   const sy = lSh[1] + 34;
-  ctx.moveTo(sx - 14, sy - 8);
-  ctx.lineTo(sx, sy + 12);
-  ctx.lineTo(sx + 14, sy - 8);
+  ctx.fillStyle = pal.villain ? '#ff3d3d' : '#ffe14d';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy - 16); ctx.lineTo(sx + 14, sy); ctx.lineTo(sx, sy + 16); ctx.lineTo(sx - 14, sy);
+  ctx.closePath();
+  ctx.fill();
   ctx.stroke();
-  // energy at hands
+  // comic energy bursts at the hands
   if (art.pose === 'cast' || art.pose === 'fist') {
-    ctx.globalCompositeOperation = 'lighter';
     for (const h of art.pose === 'cast' ? hands : [hands[1]]) {
-      const g = ctx.createRadialGradient(h[0], h[1], 2, h[0], h[1], 46);
-      g.addColorStop(0, 'rgba(255,255,255,0.95)');
-      g.addColorStop(0.3, hexA(pal.accent, 0.8));
-      g.addColorStop(1, hexA(pal.accent, 0));
-      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(h[0], h[1], 46, 0, Math.PI * 2);
+      for (let i = 0; i < 16; i += 1) {
+        const a = (i * Math.PI) / 8;
+        const rr = i % 2 ? 18 : 40;
+        ctx.lineTo(h[0] + Math.cos(a) * rr, h[1] + Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#fff36b';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(h[0], h[1], 10, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -346,21 +376,27 @@ function drawFigure(target: Ctx, cx: number, baseY: number, scale: number, art: 
   const h = cv.height * scale;
   const dx = cx - w / 2;
   const dy = baseY - h;
-  target.shadowColor = pal.glow;
-  target.shadowBlur = 26;
-  target.drawImage(cv, dx, dy, w, h);
-  target.shadowBlur = 8;
-  target.shadowColor = '#ffffff';
-  target.globalAlpha = 0.6;
-  target.drawImage(cv, dx, dy, w, h);
+  // ink outline: the silhouette in black, stamped around the figure
+  const mask = document.createElement('canvas');
+  mask.width = cv.width;
+  mask.height = cv.height;
+  const mx = mask.getContext('2d')!;
+  mx.drawImage(cv, 0, 0);
+  mx.globalCompositeOperation = 'source-in';
+  mx.fillStyle = INK;
+  mx.fillRect(0, 0, mask.width, mask.height);
+  const o = 4.5;
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2;
+    target.drawImage(mask, dx + Math.cos(a) * o, dy + Math.sin(a) * o, w, h);
+  }
   target.restore();
   target.drawImage(cv, dx, dy, w, h);
 
   // speed lines for lunge
   if (art.pose === 'lunge') {
     target.save();
-    target.globalCompositeOperation = 'lighter';
-    target.strokeStyle = hexA(pal.accent, 0.35);
+    target.strokeStyle = 'rgba(20,17,15,0.55)';
     for (let i = 0; i < 9; i += 1) {
       const yy = dy + h * (0.2 + i * 0.07);
       target.lineWidth = 1 + (i % 3);
@@ -397,11 +433,9 @@ function halftone(ctx: Ctx, x: number, y: number, w: number, h: number, color: s
 export function drawFactionGlyph(ctx: Ctx, f: Faction | 'villain', x: number, y: number, r: number, color: string): void {
   ctx.save();
   ctx.translate(x, y);
-  ctx.fillStyle = '#0a0c12';
-  ctx.strokeStyle = color;
-  ctx.lineWidth = r * 0.12;
-  ctx.shadowColor = color;
-  ctx.shadowBlur = r * 0.6;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = r * 0.14;
   ctx.beginPath();
   for (let i = 0; i < 6; i += 1) {
     const a = Math.PI / 6 + (i * Math.PI) / 3;
@@ -410,8 +444,8 @@ export function drawFactionGlyph(ctx: Ctx, f: Faction | 'villain', x: number, y:
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = color;
-  ctx.strokeStyle = color;
+  ctx.fillStyle = INK;
+  ctx.strokeStyle = INK;
   ctx.lineWidth = r * 0.14;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -463,13 +497,8 @@ export function drawFactionGlyph(ctx: Ctx, f: Faction | 'villain', x: number, y:
 
 function badge(ctx: Ctx, x: number, y: number, r: number, fill: string, ring: string, label: string, kind: 'atk' | 'rec' | 'cost' | 'str' | 'vp'): void {
   ctx.save();
-  ctx.shadowColor = ring;
-  ctx.shadowBlur = 14;
-  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
-  g.addColorStop(0, '#ffffff');
-  g.addColorStop(0.15, fill);
-  g.addColorStop(1, '#0a0a10');
-  ctx.fillStyle = g;
+  void ring;
+  ctx.fillStyle = fill;
   ctx.beginPath();
   if (kind === 'atk' || kind === 'str') {
     // angular shard
@@ -485,16 +514,20 @@ function badge(ctx: Ctx, x: number, y: number, r: number, fill: string, ring: st
   }
   ctx.closePath();
   ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = ring;
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = INK;
+  ctx.lineJoin = 'round';
   ctx.stroke();
-  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.3, y - r * 0.4, r * 0.28, r * 0.14, -0.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.font = `800 ${r * (label.length > 2 ? 0.8 : 1.05)}px ${HEAD}`;
+  ctx.font = `${r * (label.length > 2 ? 0.95 : 1.25)}px ${TITLE}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = INK;
   ctx.strokeText(label, x, y + r * 0.08);
   ctx.fillText(label, x, y + r * 0.08);
   ctx.restore();
@@ -559,15 +592,18 @@ function drawRich(ctx: Ctx, text: string, x: number, y: number, maxW: number, si
         ctx.fillStyle = info?.color ?? '#fff';
         roundRect(ctx, cx, ly + 1, w, size * 1.02, 5);
         ctx.fill();
-        ctx.fillStyle = '#05060a';
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = INK;
+        ctx.stroke();
+        ctx.fillStyle = INK;
         ctx.fillText(label, cx + 6, ly + size * 0.12);
         cx += w + 2;
         ctx.font = `600 ${size}px ${BODY}`;
-        ctx.fillStyle = '#e8ecf4';
+        ctx.fillStyle = INK;
         ctx.fillText(m[2], cx, ly);
         cx += ctx.measureText(m[2]).width;
       } else {
-        ctx.fillStyle = '#e8ecf4';
+        ctx.fillStyle = INK;
         ctx.font = `600 ${size}px ${BODY}`;
         ctx.fillText(t, cx, ly);
         cx += ctx.measureText(t).width;
@@ -601,16 +637,14 @@ export function drawCard(def: CardDef): HTMLCanvasElement {
   roundRect(ctx, 0, 0, W, H, 34);
   ctx.save();
   ctx.clip();
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#1c2130');
-  bg.addColorStop(0.5, '#0b0e16');
-  bg.addColorStop(1, '#151a26');
-  ctx.fillStyle = bg;
+  // flat class colour with Ben-Day dots
+  ctx.fillStyle = pal.frame;
   ctx.fillRect(0, 0, W, H);
-  // brushed metal noise
-  for (let i = 0; i < 900; i += 1) {
-    ctx.fillStyle = `rgba(255,255,255,${rng() * 0.035})`;
-    ctx.fillRect(rng() * W, rng() * H, rng() * 60, 1);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  for (let yy = 0; yy < H; yy += 12) {
+    for (let xx = (yy / 12) % 2 ? 6 : 0; xx < W; xx += 12) {
+      ctx.beginPath(); ctx.arc(xx, yy, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
   }
 
   // art window
@@ -624,47 +658,39 @@ export function drawCard(def: CardDef): HTMLCanvasElement {
   drawSkyline(ctx, ax, ay, aw, ah, pal, rng);
   if (def.kind === 'strike' || def.kind === 'twist' || def.kind === 'wound') drawEventArt(ctx, def.kind, ax, ay, aw, ah, pal, rng);
   if (def.kind !== 'wound') {
-    const scale = def.kind === 'mastermind' ? 1.2 : def.art.build === 'hulk' ? 1.08 : 1.1;
+    const scale = def.kind === 'mastermind' ? 0.98 : def.art.build === 'hulk' ? 0.88 : 0.92;
     drawFigure(ctx, ax + aw / 2, ay + ah + 6, scale, def.art, pal);
   }
-  halftone(ctx, ax, ay, aw, ah, hexA(pal.accent, 0.22));
-  const vig = ctx.createRadialGradient(ax + aw / 2, ay + ah / 2, ah * 0.3, ax + aw / 2, ay + ah / 2, ah * 0.85);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(0,0,0,0.65)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(ax, ay, aw, ah);
+  halftone(ctx, ax, ay, aw, ah, 'rgba(20,17,15,0.10)');
   ctx.restore();
-  ctx.strokeStyle = hexA(pal.frame, 0.9);
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 6;
   roundRect(ctx, ax, ay, aw, ah, 16);
   ctx.stroke();
 
-  // title plate
-  const tg = ctx.createLinearGradient(0, 14, 0, 76);
-  tg.addColorStop(0, hexA(pal.frame, 0.35));
-  tg.addColorStop(1, hexA(pal.dark, 0.9));
-  ctx.fillStyle = tg;
-  roundRect(ctx, 18, 14, W - 36, 62, 14);
+  // title plate: white caption box with an offset ink shadow
+  ctx.fillStyle = INK;
+  roundRect(ctx, 22, 18, W - 36, 62, 12);
   ctx.fill();
-  ctx.strokeStyle = hexA(pal.frame, 0.7);
-  ctx.lineWidth = 2;
+  ctx.fillStyle = PAPER;
+  roundRect(ctx, 16, 12, W - 36, 62, 12);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
   ctx.stroke();
 
   const name = def.name.toUpperCase();
   const hasCost = def.kind === 'hero';
   const titleMaxW = W - (hasCost ? 190 : 120);
-  const ts = fitFont(ctx, name, 800, HEAD, 34, titleMaxW);
-  ctx.font = `800 ${ts}px ${HEAD}`;
-  ctx.fillStyle = '#ffffff';
+  const ts = fitFont(ctx, name, 400, TITLE, 38, titleMaxW);
+  ctx.font = `400 ${ts}px ${TITLE}`;
+  ctx.fillStyle = INK;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 10;
-  ctx.fillText(name, 82, def.kind === 'hero' || def.kind === 'villain' ? 38 : 45);
-  ctx.shadowBlur = 0;
+  ctx.fillText(name, 82, def.kind === 'hero' || def.kind === 'villain' ? 36 : 44);
   const sub = def.kind === 'hero' ? def.hero : def.kind === 'villain' ? def.group : kindLabel(def.kind);
-  ctx.font = `600 18px ${BODY}`;
-  ctx.fillStyle = hexA(pal.accent, 0.95);
+  ctx.font = `700 18px ${BODY}`;
+  ctx.fillStyle = shade(pal.frame, -0.45);
   if (def.kind === 'hero' || def.kind === 'villain') ctx.fillText(sub.toUpperCase(), 82, 63);
 
   drawFactionGlyph(ctx, def.kind === 'hero' ? def.faction : 'villain', 50, 45, 26, pal.frame);
@@ -672,23 +698,18 @@ export function drawCard(def: CardDef): HTMLCanvasElement {
   // text panel
   const py = ay + ah + 14;
   const ph = H - py - 22;
-  ctx.fillStyle = 'rgba(6,8,14,0.82)';
-  roundRect(ctx, 26, py, W - 52, ph, 14);
+  ctx.fillStyle = '#fff6c8';
+  roundRect(ctx, 26, py, W - 52, ph, 12);
   ctx.fill();
-  ctx.strokeStyle = hexA(pal.frame, 0.35);
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  // circuit trim
-  ctx.strokeStyle = hexA(pal.frame, 0.25);
-  ctx.beginPath();
-  ctx.moveTo(40, py + ph - 14); ctx.lineTo(W / 2 - 40, py + ph - 14); ctx.lineTo(W / 2 - 28, py + ph - 4);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
   ctx.stroke();
 
   const textX = def.kind === 'hero' ? 44 : 44;
   const textW = W - 88 - (def.kind === 'hero' || def.kind === 'villain' ? 0 : 0);
   if (def.kind !== 'hero' && def.kind !== 'villain' && def.kind !== 'mastermind') {
-    ctx.font = `800 26px ${HEAD}`;
-    ctx.fillStyle = pal.accent;
+    ctx.font = `400 30px ${TITLE}`;
+    ctx.fillStyle = shade(pal.frame, -0.4);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText(kindLabel(def.kind).toUpperCase(), textX, py + 14);
@@ -718,26 +739,17 @@ export function drawCard(def: CardDef): HTMLCanvasElement {
 
   ctx.restore();
 
-  // outer frame
+  // outer frame: heavy ink border with a white inner keyline
   ctx.save();
-  roundRect(ctx, 5, 5, W - 10, H - 10, 30);
-  ctx.lineWidth = 8;
-  const fg = ctx.createLinearGradient(0, 0, W, H);
-  fg.addColorStop(0, pal.frame);
-  fg.addColorStop(0.5, hexA(pal.frame, 0.45));
-  fg.addColorStop(1, pal.frame);
-  ctx.strokeStyle = fg;
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 16;
+  roundRect(ctx, 6, 6, W - 12, H - 12, 28);
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  roundRect(ctx, 14, 14, W - 28, H - 28, 22);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
   ctx.stroke();
   ctx.restore();
-  // corner notches
-  ctx.fillStyle = pal.frame;
-  for (const [x, y, sx, sy] of [[14, 14, 1, 1], [W - 14, 14, -1, 1], [14, H - 14, 1, -1], [W - 14, H - 14, -1, -1]]) {
-    ctx.beginPath();
-    ctx.moveTo(x, y); ctx.lineTo(x + 26 * sx, y); ctx.lineTo(x, y + 26 * sy);
-    ctx.fill();
-  }
   return cv;
 }
 
@@ -747,51 +759,61 @@ function kindLabel(kind: CardDef['kind']): string {
 
 function drawEventArt(ctx: Ctx, kind: string, x: number, y: number, w: number, h: number, pal: Palette, rng: () => number): void {
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
   if (kind === 'strike') {
+    // inked lightning bolts in yellow and red
     for (let b = 0; b < 3; b += 1) {
-      ctx.strokeStyle = hexA(pal.accent, 0.9);
-      ctx.shadowColor = pal.glow;
-      ctx.shadowBlur = 20;
-      ctx.lineWidth = 4 - b;
-      ctx.beginPath();
-      let px = x + w * (0.3 + rng() * 0.4);
+      const pts: [number, number][] = [];
+      let px = x + w * (0.25 + rng() * 0.5);
       let py = y;
-      ctx.moveTo(px, py);
-      while (py < y + h) {
-        px += (rng() - 0.5) * 60;
-        py += 20 + rng() * 30;
-        ctx.lineTo(px, py);
+      pts.push([px, py]);
+      while (py < y + h) { px += (rng() - 0.5) * 70; py += 24 + rng() * 30; pts.push([px, py]); }
+      for (const [lw, col] of [[16 - b * 3, INK], [9 - b * 2, b ? '#ff3d3d' : '#fff36b']] as const) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        pts.forEach(([a, c], i) => (i ? ctx.lineTo(a, c) : ctx.moveTo(a, c)));
+        ctx.stroke();
       }
-      ctx.stroke();
     }
   } else if (kind === 'twist') {
     const cx = x + w / 2;
     const cy = y + h * 0.4;
-    for (let i = 0; i < 60; i += 1) {
-      ctx.strokeStyle = hexA(pal.accent, 0.08 + rng() * 0.2);
-      ctx.lineWidth = 2;
+    for (let i = 0; i < 26; i += 1) {
+      ctx.strokeStyle = i % 2 ? '#b46bff' : '#fff36b';
+      ctx.lineWidth = 7;
       ctx.beginPath();
-      const r = 20 + i * 4;
-      ctx.arc(cx, cy, r, i * 0.4, i * 0.4 + 1.6);
+      const r = 16 + i * 8;
+      ctx.arc(cx, cy, r, i * 0.5, i * 0.5 + 1.8);
       ctx.stroke();
     }
   } else if (kind === 'wound') {
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = '#ff2d2d';
-    ctx.shadowColor = '#ff0000';
-    ctx.shadowBlur = 24;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 3; i += 1) {
-      ctx.lineWidth = 16 - i * 3;
+    // jagged red crack with a white starburst
+    const cx = x + w / 2;
+    const cy = y + h * 0.45;
+    ctx.beginPath();
+    for (let i = 0; i < 24; i += 1) {
+      const a = (i * Math.PI) / 12;
+      const rr = i % 2 ? 60 : 130;
+      ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.8);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    const crack: [number, number][] = [[cx - 20, y + 10], [cx + 10, cy - 50], [cx - 25, cy - 10], [cx + 20, cy + 30], [cx - 5, y + h - 10]];
+    for (const [lw, col] of [[26, INK], [16, '#ff2d2d']] as const) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
       ctx.beginPath();
-      ctx.moveTo(x + w * 0.2 + i * 40, y + h * 0.15);
-      ctx.quadraticCurveTo(x + w * 0.5, y + h * 0.5, x + w * 0.45 + i * 50, y + h * 0.9);
+      crack.forEach(([a, c], i) => (i ? ctx.lineTo(a, c) : ctx.moveTo(a, c)));
       ctx.stroke();
     }
   }
+  void pal;
   ctx.restore();
 }
 
@@ -802,48 +824,58 @@ export function drawCardBack(): HTMLCanvasElement {
   const ctx = cv.getContext('2d')!;
   roundRect(ctx, 0, 0, ART_W, ART_H, 34);
   ctx.clip();
-  const g = ctx.createRadialGradient(ART_W / 2, ART_H / 2, 20, ART_W / 2, ART_H / 2, ART_H * 0.7);
-  g.addColorStop(0, '#1b2a4a');
-  g.addColorStop(1, '#05070d');
-  ctx.fillStyle = g;
+  const cx = ART_W / 2;
+  const cy = ART_H / 2;
+  // sunburst of alternating red and yellow rays
+  ctx.fillStyle = '#ffd23d';
   ctx.fillRect(0, 0, ART_W, ART_H);
-  ctx.strokeStyle = 'rgba(47,224,255,0.14)';
-  ctx.lineWidth = 2;
-  const s = 28;
-  for (let y = 0; y < ART_H + s; y += s * 0.866) {
-    for (let x = 0; x < ART_W + s; x += s * 1.5) {
-      const ox = (Math.round(y / (s * 0.866)) % 2) * s * 0.75;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i += 1) {
-        const a = (i * Math.PI) / 3;
-        ctx.lineTo(x + ox + Math.cos(a) * s * 0.5, y + Math.sin(a) * s * 0.5);
-      }
-      ctx.closePath();
-      ctx.stroke();
+  ctx.fillStyle = '#ff4a3d';
+  for (let i = 0; i < 24; i += 2) {
+    const a0 = (i / 24) * Math.PI * 2;
+    const a1 = ((i + 1) / 24) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(a0) * 900, cy + Math.sin(a0) * 900);
+    ctx.lineTo(cx + Math.cos(a1) * 900, cy + Math.sin(a1) * 900);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Ben-Day dots
+  ctx.fillStyle = 'rgba(20,17,15,0.14)';
+  for (let y = 0; y < ART_H; y += 14) {
+    for (let x = (y / 14) % 2 ? 7 : 0; x < ART_W; x += 14) {
+      const d = Math.hypot(x - cx, y - cy) / 440;
+      ctx.beginPath(); ctx.arc(x, y, 1 + d * 3.5, 0, Math.PI * 2); ctx.fill();
     }
   }
+  // emblem: blue diamond with a white eye of light
   ctx.save();
-  ctx.translate(ART_W / 2, ART_H / 2);
-  ctx.shadowColor = '#2fe0ff';
-  ctx.shadowBlur = 30;
-  ctx.strokeStyle = '#2fe0ff';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(0, -150); ctx.lineTo(120, -40); ctx.lineTo(0, 150); ctx.lineTo(-120, -40);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `800 64px ${HEAD}`;
+  ctx.translate(cx, cy - 20);
+  ctx.lineJoin = 'round';
+  const diamond = () => { ctx.beginPath(); ctx.moveTo(0, -170); ctx.lineTo(135, -30); ctx.lineTo(0, 170); ctx.lineTo(-135, -30); ctx.closePath(); };
+  ctx.translate(10, 10);
+  diamond(); ctx.fillStyle = INK; ctx.fill();
+  ctx.translate(-10, -10);
+  diamond(); ctx.fillStyle = '#2a6bff'; ctx.fill(); ctx.lineWidth = 10; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0, -20, 80, 44, 0, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 7; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, -20, 26, 0, Math.PI * 2); ctx.fillStyle = '#ffd23d'; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(-8, -28, 8, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.restore();
+  // title lettering
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('NV', 0, -10);
-  ctx.font = `700 24px ${HEAD}`;
-  ctx.fillStyle = '#2fe0ff';
-  ctx.fillText('NEON VIGIL', 0, 200);
-  ctx.restore();
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = '#2fe0ff';
-  roundRect(ctx, 5, 5, ART_W - 10, ART_H - 10, 30);
+  ctx.font = `400 74px ${TITLE}`;
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = INK;
+  ctx.fillText('NEON VIGIL', cx + 5, ART_H - 120 + 5);
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = INK;
+  ctx.strokeText('NEON VIGIL', cx, ART_H - 120);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('NEON VIGIL', cx, ART_H - 120);
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = INK;
+  roundRect(ctx, 6, 6, ART_W - 12, ART_H - 12, 28);
   ctx.stroke();
   return cv;
 }
@@ -884,13 +916,27 @@ function toTex(src: HTMLCanvasElement): THREE.CanvasTexture {
 }
 
 const canvasCache = new Map<string, HTMLCanvasElement>();
+const defCache = new Map<string, CardDef>();
 function canvasFor(def: CardDef): HTMLCanvasElement {
   let cv = canvasCache.get(def.id);
   if (!cv) {
     cv = drawCard(def);
     canvasCache.set(def.id, cv);
+    defCache.set(def.id, def);
   }
   return cv;
+}
+
+/** Redraw every card drawn before the web fonts finished loading. */
+export function refreshCardTextures(): void {
+  for (const [id, def] of defCache) {
+    const fresh = drawCard(def);
+    canvasCache.set(id, fresh);
+    const t = texCache.get(id);
+    if (t) { t.image = toTex(fresh).image; t.needsUpdate = true; }
+  }
+  urlCache.clear();
+  if (backTex) { backTex.image = toTex(drawCardBack()).image; backTex.needsUpdate = true; }
 }
 
 export function cardTexture(def: CardDef): THREE.CanvasTexture {
@@ -919,6 +965,7 @@ export function backTexture(): THREE.CanvasTexture {
 export async function loadFonts(): Promise<void> {
   try {
     await Promise.all([
+      document.fonts.load(`400 32px "Bangers"`),
       document.fonts.load(`800 32px "Oxanium"`),
       document.fonts.load(`700 32px "Oxanium"`),
       document.fonts.load(`600 24px "Barlow Semi Condensed"`),

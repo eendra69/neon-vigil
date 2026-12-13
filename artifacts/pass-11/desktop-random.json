@@ -1,0 +1,140 @@
+{
+  "url": "http://127.0.0.1:5188",
+  "mode": "desktop",
+  "state": "random",
+  "requestedState": "random",
+  "appliedState": "random",
+  "runId": "pass-11",
+  "seed": 42,
+  "screenshotPath": "artifacts/pass-11/desktop-random.png",
+  "gpu": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "softwareRendered": true
+  },
+  "result": {
+    "ok": true,
+    "reason": "nonblank",
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 1280,
+      "height": 720
+    },
+    "drawingBuffer": {
+      "width": 1280,
+      "height": 720
+    },
+    "alphaPixels": 4096,
+    "variance": 255,
+    "colorBuckets": 570,
+    "metrics": {
+      "colorBuckets": 868,
+      "colorEntropyBits": 6.97,
+      "edgeDensity": 0.537,
+      "luminance": {
+        "mean": 176.2,
+        "p5": 51.8,
+        "p95": 244.6,
+        "contrast": 192.8
+      },
+      "dominantColorShare": 0.057,
+      "nonBackgroundShare": 0.943
+    },
+    "renderBudget": {
+      "tier": "desktop",
+      "note": "starting-point budget; adjust per game and document overrides",
+      "rows": [
+        {
+          "metric": "calls",
+          "actual": 151,
+          "limit": 300,
+          "ok": true
+        },
+        {
+          "metric": "triangles",
+          "actual": 13810,
+          "limit": 750000,
+          "ok": true
+        },
+        {
+          "metric": "geometries",
+          "actual": 77,
+          "limit": 300,
+          "ok": true
+        },
+        {
+          "metric": "textures",
+          "actual": 58,
+          "limit": 60,
+          "ok": true
+        }
+      ],
+      "withinBudget": true
+    },
+    "diagnostics": {
+      "frame": 12,
+      "elapsed": 0.39392199999995337,
+      "score": 0,
+      "targetScore": 4,
+      "complete": false,
+      "screen": "play",
+      "fps": 60,
+      "dprCap": 2,
+      "quality": 0,
+      "dying": 0,
+      "scheduled": 0,
+      "game": {
+        "phase": "main",
+        "turn": 1,
+        "atk": 0,
+        "rec": 0,
+        "hand": 6,
+        "deck": 6,
+        "discard": 0,
+        "city": [
+          "Ebon Visage:5",
+          "Swarm Trooper:2",
+          "Swarm Trooper:2",
+          null,
+          null
+        ],
+        "twists": 0,
+        "escaped": 0,
+        "hope": -1,
+        "mastermind": "Augustus Kane",
+        "scheme": "Corrupt the City Council",
+        "minions": 0,
+        "frozen": 0,
+        "tactics": 4,
+        "pending": null,
+        "views": 14
+      },
+      "player": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "speed": 0
+      },
+      "renderer": {
+        "calls": 151,
+        "triangles": 13810,
+        "geometries": 77,
+        "textures": 58
+      },
+      "canvas": {
+        "clientWidth": 1280,
+        "clientHeight": 720,
+        "width": 1280,
+        "height": 720,
+        "dpr": 1
+      }
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0
+}

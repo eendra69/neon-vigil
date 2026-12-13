@@ -6,10 +6,10 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Loop } from '../core/Loop';
 import { createRenderer } from '../core/Renderer';
 import { AudioSystem } from '../systems/AudioSystem';
-import { Environment, createPad, labelTexture, type Pad } from '../render/Environment';
+import { Environment, createPad, labelTexture, refreshLabels, type Pad } from '../render/Environment';
 import { CardView, CARD_H, CARD_W, type Placement } from '../render/CardView';
 import { Fx } from '../render/Fx';
-import { backTexture, loadFonts, setMaxAnisotropy, cardTexture, setCardTextureScale } from '../render/CardArt';
+import { backTexture, loadFonts, refreshCardTextures, setMaxAnisotropy, cardTexture, setCardTextureScale } from '../render/CardArt';
 import { Hud, type Inspectable } from '../ui/Hud';
 import {
   CITY_NAMES, FACTION_INFO, TEAM_INFO, SIDEKICK, SUPPORT, STRIKE, TWIST, cardCost, type CardDef,
@@ -138,7 +138,7 @@ export class Game {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = createRenderer(canvas);
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.info.autoReset = false;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
@@ -151,7 +151,7 @@ export class Game {
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.quality === 'high' ? 4 : 2 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.35, 0.98);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.12, 0.3, 1.6);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
@@ -206,6 +206,8 @@ export class Game {
 
   async boot(): Promise<void> {
     await loadFonts();
+    refreshLabels();
+    refreshCardTextures();
     // Pre-warm textures for static cards so first frames don't hitch.
     for (const d of [this.staticViews.mastermind.def, this.staticViews.scheme.def, SUPPORT, SIDEKICK, STRIKE, TWIST]) cardTexture(d);
     for (const v of Object.values(this.staticViews)) v.setDef(v.def);

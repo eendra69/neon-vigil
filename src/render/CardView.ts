@@ -88,7 +88,7 @@ const glowFrag = /* glsl */ `
     float rim = exp(-abs(d)*60.0);
     float pulse = 0.75 + 0.25*sin(uTime*4.0);
     float a = (g*0.55 + rim*0.9) * uIntensity * pulse;
-    gl_FragColor = vec4(uColor * a, a);
+    gl_FragColor = vec4(uColor, min(1.0, a));
   }`;
 
 export interface Placement {
@@ -140,11 +140,11 @@ export class CardView {
     this.foilBase = foilFor(def);
     const lit = layer === 'world';
     const frontMat = lit
-      ? new THREE.MeshStandardMaterial({ map: cardTexture(def), emissiveMap: cardTexture(def), emissive: new THREE.Color(0.55, 0.55, 0.55), roughness: 0.62, metalness: 0.05, transparent: true })
+      ? new THREE.MeshStandardMaterial({ map: cardTexture(def), emissiveMap: cardTexture(def), emissive: new THREE.Color(0.18, 0.18, 0.18), roughness: 0.8, metalness: 0, transparent: true })
       : new THREE.MeshBasicMaterial({ map: cardTexture(def), transparent: true });
     patchDissolve(frontMat, this.uniforms, lit);
     const backMat = lit
-      ? new THREE.MeshStandardMaterial({ map: backTexture(), emissiveMap: backTexture(), emissive: new THREE.Color(0.4, 0.4, 0.4), roughness: 0.4, metalness: 0.2, transparent: true })
+      ? new THREE.MeshStandardMaterial({ map: backTexture(), emissiveMap: backTexture(), emissive: new THREE.Color(0.15, 0.15, 0.15), roughness: 0.8, metalness: 0, transparent: true })
       : new THREE.MeshBasicMaterial({ map: backTexture(), transparent: true });
     this.front = new THREE.Mesh(FRONT_GEO, frontMat);
     this.back = new THREE.Mesh(BACK_GEO, backMat);
@@ -152,7 +152,7 @@ export class CardView {
     this.back.position.z = -0.004;
     this.glow = new THREE.Mesh(GLOW_GEO, new THREE.ShaderMaterial({
       vertexShader: glowVert, fragmentShader: glowFrag, uniforms: this.glowUniforms,
-      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      transparent: true, blending: THREE.NormalBlending, depthWrite: false,
     }));
     this.glow.position.z = -0.012;
     this.glow.visible = false;
