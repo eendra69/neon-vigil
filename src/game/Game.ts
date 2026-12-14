@@ -9,7 +9,7 @@ import { AudioSystem } from '../systems/AudioSystem';
 import { Environment, createPad, labelTexture, refreshLabels, type Pad } from '../render/Environment';
 import { CardView, CARD_H, CARD_W, type Placement } from '../render/CardView';
 import { Fx } from '../render/Fx';
-import { backTexture, loadFonts, refreshCardTextures, setMaxAnisotropy, cardTexture, setCardTextureScale } from '../render/CardArt';
+import { backTexture, loadCardArt, loadFonts, refreshCardTextures, setMaxAnisotropy, cardTexture, setCardTextureScale } from '../render/CardArt';
 import { Hud, type Inspectable } from '../ui/Hud';
 import {
   CITY_NAMES, FACTION_INFO, TEAM_INFO, SIDEKICK, SUPPORT, STRIKE, TWIST, cardCost, type CardDef,
@@ -205,7 +205,7 @@ export class Game {
   }
 
   async boot(): Promise<void> {
-    await loadFonts();
+    await Promise.all([loadFonts(), loadCardArt()]);
     refreshLabels();
     refreshCardTextures();
     // Pre-warm textures for static cards so first frames don't hitch.

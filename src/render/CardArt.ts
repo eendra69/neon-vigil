@@ -621,6 +621,27 @@ function fitFont(ctx: Ctx, text: string, weight: number, family: string, start: 
   return s;
 }
 
+// ---------------- dedicated card art ----------------
+
+/** Painted art lives in src/assets/art/<card id>.webp; cards without a file keep the procedural art. */
+const ART_URLS = import.meta.glob('../assets/art/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const artImages = new Map<string, HTMLImageElement>();
+
+
+export async function loadCardArt(): Promise<void> {
+  await Promise.all(Object.entries(ART_URLS).map(async ([path, url]) => {
+    const id = path.slice(path.lastIndexOf('/') + 1, -'.webp'.length);
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+      artImages.set(id, img);
+    } catch {
+      /* missing or broken file: keep the procedural art */
+    }
+  }));
+}
+
 // ---------------- full card ----------------
 
 export function drawCard(def: CardDef): HTMLCanvasElement {
@@ -655,13 +676,23 @@ export function drawCard(def: CardDef): HTMLCanvasElement {
   ctx.save();
   roundRect(ctx, ax, ay, aw, ah, 16);
   ctx.clip();
-  drawSkyline(ctx, ax, ay, aw, ah, pal, rng);
-  if (def.kind === 'strike' || def.kind === 'twist' || def.kind === 'wound') drawEventArt(ctx, def.kind, ax, ay, aw, ah, pal, rng);
-  if (def.kind !== 'wound') {
-    const scale = def.kind === 'mastermind' ? 0.98 : def.art.build === 'hulk' ? 0.88 : 0.92;
-    drawFigure(ctx, ax + aw / 2, ay + ah + 6, scale, def.art, pal);
+  const painted = artImages.get(def.id);
+  if (painted) {
+    // dedicated illustration: cover-fit into the 460x344 window
+    const s = Math.max(aw / painted.naturalWidth, ah / painted.naturalHeight);
+    const dw = painted.naturalWidth * s;
+    const dh = painted.naturalHeight * s;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(painted, ax + (aw - dw) / 2, ay + (ah - dh) / 2, dw, dh);
+  } else {
+    drawSkyline(ctx, ax, ay, aw, ah, pal, rng);
+    if (def.kind === 'strike' || def.kind === 'twist' || def.kind === 'wound') drawEventArt(ctx, def.kind, ax, ay, aw, ah, pal, rng);
+    if (def.kind !== 'wound') {
+      const scale = def.kind === 'mastermind' ? 0.98 : def.art.build === 'hulk' ? 0.88 : 0.92;
+      drawFigure(ctx, ax + aw / 2, ay + ah + 6, scale, def.art, pal);
+    }
+    halftone(ctx, ax, ay, aw, ah, 'rgba(20,17,15,0.10)');
   }
-  halftone(ctx, ax, ay, aw, ah, 'rgba(20,17,15,0.10)');
   ctx.restore();
   ctx.strokeStyle = INK;
   ctx.lineWidth = 6;
