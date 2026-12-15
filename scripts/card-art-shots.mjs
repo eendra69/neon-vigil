@@ -21,7 +21,7 @@ if (kind === 'desktop') {
       if (typeof o.id === 'string' && typeof o.kind === 'string' && o.art && !seen.has(o.id)) { seen.add(o.id); defs.push(o); }
       for (const v of Array.isArray(o) ? o : Object.values(o)) walk(v, depth + 1);
     };
-    walk(C, 0); walk(V, 0); walk(await import('/src/game/heroes.ts'), 0);
+    walk(C, 0); walk(V, 0); walk(await import('/src/game/heroes.ts'), 0); walk(await import('/src/game/masterminds.ts'), 0);
     const want = only ? only.split(',') : ['patrol_officer','patrol_striker','grid_operator','spark_rookie','hx_feral','hx_goons','hx_swarm','hx_hunter','bystander','by_reporter','by_pilot','by_engineer','by_anchor','wound','strike','twist'];
     const picked = want.map((id) => defs.find((d) => d.id === id)).filter(Boolean);
     const cols = 8, w = 256, h = 358;
