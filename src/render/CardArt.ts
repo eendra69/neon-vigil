@@ -747,7 +747,7 @@ export function drawCard(def: CardDef): HTMLCanvasElement {
     richText(ctx, def.text, textX, py + 52, textW, 27, 6);
   } else {
     const body = def.text || (def.kind === 'hero' && def.faction === 'basic' ? 'A steady hand on the street. Thin these out as your squad grows.' : '');
-    richText(ctx, body, textX, py + 16, textW - (def.kind === 'villain' ? 96 : 0), 30, def.kind === 'hero' ? 4 : 5);
+    richText(ctx, body, textX, py + 16, textW - (def.kind === 'villain' || def.kind === 'mastermind' ? 96 : 0), 30, def.kind === 'hero' ? 4 : def.kind === 'mastermind' ? Math.floor((ph - 28) / (30 * 1.18)) : 5);
   }
 
   // badges
