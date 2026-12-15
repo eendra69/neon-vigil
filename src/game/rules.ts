@@ -145,6 +145,8 @@ export interface GameState {
   laborDue: number;
   // turn flags
   actedThisTurn: boolean;
+  /** Healed this turn: no recruiting or fighting for the rest of it. */
+  healed: boolean;
   sidekickUsed: boolean;
   fightCrimeUsed: boolean;
   inverted: boolean;
@@ -282,7 +284,7 @@ export function newGame(input: Settings): GameState {
     supportLeft: SUPPORT.count, sidekickLeft: SIDEKICK.count,
     atk: 0, rec: 0, seaAtk: 0, hope: 0, twists: 0, twistTotal: sc.twists, maxTwists: sc.twists,
     escapedBystanders: 0, koBystanders: 0, laborDue: 0,
-    actedThisTurn: false, sidekickUsed: false, fightCrimeUsed: false, inverted: false, blankNext: false, recruitTop: false,
+    actedThisTurn: false, healed: false, sidekickUsed: false, fightCrimeUsed: false, inverted: false, blankNext: false, recruitTop: false,
     bulwarkUsed: false, soloTuckDone: false, lair: false, convert: false, hookDraw: 0, hookRec: 0, drawnThisTurn: 0, extraDraw: 0,
     koThisTurn: [], extraTurnTaken: false, extraTurnPending: false, endAfterTurn: '',
     pending: null, queue: [], scopes: [], events: [], log: [], lossReason: '',
@@ -606,7 +608,7 @@ function doStrike(g: GameState, c: CardInst): void {
   ask(g, { title: 'Gauntlets of Triumph', detail: 'A Master Strike is coming. Reveal the Gauntlets to KO it instead?', options: [], choices: [{ id: 'yes', label: 'Reveal — KO the Strike' }], optional: true,
     onPick: () => {}, onChoice: (id) => {
       if (id !== 'yes') { resolve(); return; }
-      g.removed.push(c);
+      g.ko.push(c);
       g.events.push({ type: 'strike', safe: true });
       note(g, 'The Gauntlets shatter the Master Strike.');
       add(g, () => koOwnPrompt(g, true));
@@ -657,7 +659,7 @@ function playVillainCard(g: GameState, source?: CardInst[]): void {
 function startTurn(g: GameState, skipVillain = false, preEnter: CardInst[] = []): void {
   g.turn += 1;
   g.atk = 0; g.rec = 0; g.seaAtk = 0;
-  g.actedThisTurn = false; g.sidekickUsed = false; g.fightCrimeUsed = false; g.inverted = false; g.blankNext = false;
+  g.actedThisTurn = false; g.healed = false; g.sidekickUsed = false; g.fightCrimeUsed = false; g.inverted = false; g.blankNext = false;
   g.recruitTop = false; g.bulwarkUsed = false; g.soloTuckDone = false; g.lair = false; g.convert = false;
   g.hookDraw = 0; g.hookRec = 0; g.drawnThisTurn = 0; g.koThisTurn = [];
   g.events.push({ type: 'turn', turn: g.turn });
@@ -959,7 +961,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       g.atk += 2;
       if (power && g.bystanderDeck.length) fx.confirm('KO the Master Strike?', 'Replace it with a card from the Bystander Deck.', () => {
         g.villainDeck.pop();
-        g.removed.push(top);
+        g.ko.push(top);
         g.villainDeck.push(g.bystanderDeck.pop()!);
         note(g, 'The Master Strike is replaced by a Bystander.');
       });
@@ -1008,7 +1010,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
         g.events.push({ type: 'enter', uid: v.uid });
       }, true);
     }),
-    doubleAttack: () => { g.atk *= 2; note(g, 'Your Attack doubles!'); },
+    doubleAttack: () => { g.atk *= 2; g.seaAtk *= 2; note(g, 'Your Attack doubles!'); },
     onFight: (d, r) => { g.hookDraw += d; g.hookRec += r; },
     enableLair: () => { g.lair = true; },
     enableConvert: () => { g.convert = true; },
@@ -1289,7 +1291,13 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       yourHeroes(g).filter((c) => (c.def as HeroDef).faction !== 'basic'), false, (c) => { if (c) makeMinion(g, c, 'swine'); }),
     gainCopyRecruitHero: () => pick('Glass of Ysolde', 'Gain a copy of one of your Heroes that has a Recruit icon.',
       yourHeroes(g).filter((c) => hasRecruitIcon(c.def)), true, (c) => { if (c) { const n = inst(c.def); g.discard.push(n); note(g, `You gain a copy of ${c.def.name}.`); } }),
-    riposte: () => { g.ko.push(inst(STRIKE)); note(g, 'A Wound becomes a Master Strike — you are spared, but the Strike now lies face up.'); },
+    riposte: () => {
+      g.ko.push(inst(STRIKE));
+      g.events.push({ type: 'strike', safe: true });
+      note(g, 'A Wound becomes a Master Strike — you are spared, but the Strike now lies face up.');
+      // Epic Vane's Strike also checks the Villain Deck; that part isn't aimed at a player.
+      if (g.mastermind.baseId === 'vane' && g.mastermind.epic) fx.playTopIfStrike();
+    },
     discardAscendantOrKO: () => add(g, () => {
       const opts = g.hand.filter((c) => c.def.kind === 'hero' && c.def.team === 'ascendant');
       const koIt = () => koOwnPrompt(g, false, undefined, yourHeroes(g).filter((c) => (c.def as HeroDef).faction !== 'basic'), 'KO one of your non-grey Heroes');
@@ -1372,7 +1380,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
     },
 
     reporterRescue: () => {
-      const trans = [...g.hand, ...g.discard].filter((c) => c.def.kind === 'hero' && !!c.def.transformsTo);
+      const trans = [...g.played.filter((c) => !c.gone), ...g.hand, ...g.discard].filter((c) => c.def.kind === 'hero' && !!c.def.transformsTo);
       const choices: Choice[] = [{ id: 'rec', label: '+1 Recruit' }];
       if (trans.length) choices.push({ id: 'tf', label: 'Transform a Hero' });
       choose('Ace Reporter', 'Choose one.', choices, (id) => {
@@ -1400,6 +1408,11 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
 
 function canAct(g: GameState): boolean {
   return g.phase === 'main' && !g.pending && g.queue.length === 0;
+}
+
+/** Recruiting and fighting are off once you've healed this turn. */
+function canEngage(g: GameState): boolean {
+  return canAct(g) && !g.healed;
 }
 
 export function canPlayCard(g: GameState, c: CardInst): boolean {
@@ -1469,7 +1482,7 @@ function defeatVillain(g: GameState, idx: number): void {
 
 export function canFightVillain(g: GameState, idx: number): boolean {
   const v = g.city[idx];
-  if (!canAct(g) || !v) return false;
+  if (!canEngage(g) || !v) return false;
   const sh = shieldsLeft(v);
   if (sh) { const s = (v.def as VillainDef).shield!; return fightBudget(g, false) >= s.atk && recruitBudget(g) >= s.rec; }
   return fightBudget(g, idx === 0 || idx === BRIDGE) >= villainStrength(g, v, idx);
@@ -1504,7 +1517,7 @@ export function mastermindBlocked(g: GameState): string {
 }
 
 export function canFightMastermind(g: GameState): boolean {
-  if (!canAct(g) || g.tactics.length === 0 || mastermindBlocked(g)) return false;
+  if (!canEngage(g) || g.tactics.length === 0 || mastermindBlocked(g)) return false;
   const extra = g.mastermind.extraRecruit?.(g) ?? 0;
   return fightBudget(g, true) >= mastermindStrength(g) && recruitBudget(g) >= extra;
 }
@@ -1530,7 +1543,7 @@ export function fightMastermind(g: GameState): boolean {
 
 export function canFightMinion(g: GameState): boolean {
   const m = g.minions[g.minions.length - 1];
-  return !!m && canAct(g) && fightBudget(g, false) >= villainStrength(g, m);
+  return !!m && canEngage(g) && fightBudget(g, false) >= villainStrength(g, m);
 }
 
 export function fightMinion(g: GameState): boolean {
@@ -1553,7 +1566,7 @@ export function fightMinion(g: GameState): boolean {
 export function unfreezeCost(g: GameState): number { return g.mastermind.baseId === 'rime' && g.mastermind.epic ? 2 : 1; }
 
 export function unfreeze(g: GameState, idx: number): boolean {
-  if (!canAct(g) || !g.frozen[idx] || !g.hq[idx] || fightBudget(g, false) < unfreezeCost(g)) return false;
+  if (!canEngage(g) || !g.frozen[idx] || !g.hq[idx] || fightBudget(g, false) < unfreezeCost(g)) return false;
   exec(g, () => { payFight(g, unfreezeCost(g), false); g.frozen[idx] = false; note(g, `You thaw ${g.hq[idx]!.def.name}.`); });
   run(g);
   return true;
@@ -1561,7 +1574,7 @@ export function unfreeze(g: GameState, idx: number): boolean {
 
 export function canRecruitHQ(g: GameState, idx: number): boolean {
   const h = g.hq[idx];
-  return canAct(g) && !!h && !g.frozen[idx] && recruitBudget(g) >= cardCost(h.def);
+  return canEngage(g) && !!h && !g.frozen[idx] && recruitBudget(g) >= cardCost(h.def);
 }
 
 export function recruitHQ(g: GameState, idx: number): boolean {
@@ -1582,7 +1595,7 @@ export function recruitHQ(g: GameState, idx: number): boolean {
 }
 
 export function recruitSupport(g: GameState): boolean {
-  if (!canAct(g) || g.supportLeft <= 0 || recruitBudget(g) < SUPPORT.cost) return false;
+  if (!canEngage(g) || g.supportLeft <= 0 || recruitBudget(g) < SUPPORT.cost) return false;
   exec(g, () => {
     payRecruit(g, SUPPORT.cost);
     g.actedThisTurn = true;
@@ -1598,7 +1611,7 @@ export function recruitSupport(g: GameState): boolean {
 }
 
 export function recruitSidekick(g: GameState): boolean {
-  if (!canAct(g) || g.sidekickUsed || g.sidekickLeft <= 0 || recruitBudget(g) < SIDEKICK.cost) return false;
+  if (!canEngage(g) || g.sidekickUsed || g.sidekickLeft <= 0 || recruitBudget(g) < SIDEKICK.cost) return false;
   exec(g, () => {
     payRecruit(g, SIDEKICK.cost);
     g.actedThisTurn = true;
@@ -1624,8 +1637,9 @@ export function recover(g: GameState): boolean {
   for (let i = g.hand.length - 1; i >= 0; i -= 1) {
     if (g.hand[i].def.kind === 'wound') { const [w] = g.hand.splice(i, 1); g.ko.push(w); n += 1; }
   }
+  g.healed = true;
   g.events.push({ type: 'heal', count: n });
-  log(g, `Healing — ${n} Wound${n > 1 ? 's' : ''} KO'd.`);
+  log(g, `Healing — ${n} Wound${n > 1 ? 's' : ''} KO'd. No recruiting or fighting for the rest of this turn.`);
   return true;
 }
 
@@ -1637,12 +1651,12 @@ export function specialActions(g: GameState): SpecialAction[] {
   const out: SpecialAction[] = [];
   if (g.phase !== 'main') return out;
   const ok = canAct(g);
-  out.push({ id: 'crime', label: 'Fight Crime', detail: 'Once per turn: spend 3 Attack to Inspire Hope or Inspire Fear (no overflow).', enabled: ok && !g.fightCrimeUsed && fightBudget(g, false) >= 3 });
+  out.push({ id: 'crime', label: 'Fight Crime', detail: 'Once per turn: spend 3 Attack to Inspire Hope or Inspire Fear (no overflow).', enabled: ok && !g.healed && !g.fightCrimeUsed && fightBudget(g, false) >= 3 });
   if (g.laborDue > 0) out.push({ id: 'labor', label: `Complete Trial (${g.laborDue})`, detail: `Spend ${g.laborDue} Recruit or Attack to Inspire Hope. If you don't, Fear rises and a citizen is lost.`, enabled: ok && (recruitBudget(g) >= g.laborDue || fightBudget(g, false) >= g.laborDue) });
   if (g.convert) out.push({ id: 'convert', label: '7 Recruit → 7 Attack', detail: 'Once this turn: spend 7 Recruit to get 7 Attack.', enabled: ok && g.rec >= 7 });
   if (g.lair) {
     const h = g.victory.filter((c) => c.def.kind === 'villain' && c.def.henchman);
-    out.push({ id: 'lair', label: 'Raid the Lair', detail: 'Once this turn: fight a Henchman from your Victory Pile again.', enabled: ok && h.some((c) => fightBudget(g, false) >= villainStrength(g, c, -1)) });
+    out.push({ id: 'lair', label: 'Raid the Lair', detail: 'Once this turn: fight a Henchman from your Victory Pile again.', enabled: ok && !g.healed && h.some((c) => fightBudget(g, false) >= villainStrength(g, c, -1)) });
   }
   return out;
 }
@@ -1789,8 +1803,6 @@ export function botStep(g: GameState): boolean {
     resolvePrompt(g, choice?.uid ?? null);
     return true;
   }
-  // Healing costs nothing as long as you haven't fought or recruited yet.
-  if (canRecover(g)) { recover(g); return true; }
   if (g.hand.some((c) => canPlayCard(g, c))) { if (playAll(g) > 0) return true; }
   const sp = specialActions(g);
   if (sp.find((s) => s.id === 'labor' && s.enabled)) { doSpecial(g, 'labor'); return true; }
@@ -1807,6 +1819,14 @@ export function botStep(g: GameState): boolean {
     if (sid === 's_invert' && v.def.id === 'cr_inverso') return true;
     return v.captured.length > 0 && i >= STREETS;
   };
+  // Healing gives up the whole turn's recruiting and fighting, so only heal when that costs little.
+  if (canRecover(g)) {
+    const wounds = g.hand.filter((c) => c.def.kind === 'wound').length;
+    const anyUrgent = [0, 1, 2, 3, 4].some((i) => urgent(i) && canFightVillain(g, i));
+    const anyFight = canFightMastermind(g) || [0, 1, 2, 3, 4].some((i) => canFightVillain(g, i));
+    if ((wounds >= 2 && !anyUrgent && !canFightMastermind(g)) || (!anyFight && recruitBudget(g) < 3)) { recover(g); return true; }
+  }
+  if (g.healed) { endTurn(g); return true; }
   for (let i = 4; i >= 0; i -= 1) if (urgent(i) && canFightVillain(g, i)) { fightVillain(g, i); return true; }
   if (canFightMastermind(g)) { fightMastermind(g); return true; }
   for (let i = 4; i >= 0; i -= 1) if (canFightVillain(g, i)) { fightVillain(g, i); return true; }

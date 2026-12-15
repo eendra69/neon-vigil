@@ -1203,7 +1203,7 @@ export class Game {
       case 'hand': {
         const c = g.hand.find((h) => h.uid === t.uid);
         if (c?.def.kind === 'wound') {
-          this.toast(canRecover(g) ? 'Wounds do nothing. Tap Recover to heal before you fight or recruit.' : 'Wounds do nothing — Recover is only possible before you fight or recruit.');
+          this.toast(canRecover(g) ? 'Wounds do nothing. Recover KOs them all, but then you can\'t recruit or fight this turn.' : 'Wounds do nothing — Recover only works on a turn you haven\'t recruited or fought.');
           this.audio.denied();
           return;
         }
