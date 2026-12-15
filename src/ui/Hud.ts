@@ -199,7 +199,7 @@ export class Hud {
     const sc = soloScore(g);
     const rating = !won ? '—' : sc.total >= 50 ? 'S' : sc.total >= 38 ? 'A' : sc.total >= 26 ? 'B' : 'C';
     const stats: [string, string | number][] = [
-      ['Victory Pts', vp], ['Twists ×3', -sc.twists], ['Escapes', -(sc.villains + sc.bystanders)],
+      ['Victory Pts', vp], [`${sc.twists} Twist${sc.twists === 1 ? '' : 's'} × 3`, -3 * sc.twists], ['Escapes', -(sc.villains + sc.bystanders)],
       ['Score', sc.total], ['Rating', rating], ['Best', best || '—'],
     ];
     $('end-stats').innerHTML = stats.map(([k, v]) => `<div class="stat"><strong>${v}</strong><span>${k}</span></div>`).join('');

@@ -1071,7 +1071,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
     }),
     discardMatching: (pred, label) => add(g, () => {
       const options = handCards().filter(pred);
-      if (!options.length) { log(g, `You reveal a hand with no ${label}.`); return; }
+      if (!options.length) { log(g, `You reveal a hand without ${label}.`); return; }
       forcedDiscard(g, pred, `Discard ${label}`);
     }),
     discardClassOr: (cls, orElse) => add(g, () => {

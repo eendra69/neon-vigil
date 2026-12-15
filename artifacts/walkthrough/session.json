@@ -1,0 +1,767 @@
+{
+ "turns": [
+  {
+   "turn": 1,
+   "start": {
+    "phase": "main",
+    "turn": 1,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Patrol Officer",
+     "Patrol Striker",
+     "Patrol Striker",
+     "Patrol Officer",
+     "Patrol Officer"
+    ],
+    "deck": 6,
+    "discard": 1,
+    "city": [
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     null,
+     null,
+     null
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 0,
+    "tactics": 4,
+    "pending": null,
+    "views": 12
+   },
+   "played": {
+    "atk": 2,
+    "rec": 3,
+    "hope": 0
+   },
+   "startLog": [
+    "Scheme Twist 1: Poison the Water Supply.",
+    "Discarded Patrol Striker.",
+    "Elias Crane, Heir arrives at HQ."
+   ],
+   "actions": [
+    "Recruited Elias Crane, Heir.",
+    "Cord of Candor arrives at HQ.",
+    "Loyal Goon invades the Sewers."
+   ],
+   "end": {
+    "phase": "main",
+    "turn": 2,
+    "atk": 0,
+    "rec": 0,
+    "hand": 6,
+    "deck": 0,
+    "discard": 7,
+    "city": [
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     null,
+     null
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 0,
+    "tactics": 4,
+    "pending": null,
+    "views": 14
+   }
+  },
+  {
+   "turn": 2,
+   "start": {
+    "phase": "main",
+    "turn": 2,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Patrol Officer",
+     "Patrol Officer",
+     "Patrol Officer",
+     "Patrol Officer",
+     "Patrol Striker",
+     "Patrol Officer"
+    ],
+    "deck": 0,
+    "discard": 7,
+    "city": [
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     null,
+     null
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 0,
+    "tactics": 4,
+    "pending": null,
+    "views": 14
+   },
+   "played": {
+    "atk": 1,
+    "rec": 5,
+    "hope": 0
+   },
+   "startLog": [],
+   "actions": [
+    "Recruited Solar Gaze.",
+    "Elias Crane, Heir arrives at HQ.",
+    "Scorcher invades the Sewers.",
+    "You gain a Wound."
+   ],
+   "end": {
+    "phase": "main",
+    "turn": 3,
+    "atk": 0,
+    "rec": 0,
+    "hand": 6,
+    "deck": 8,
+    "discard": 1,
+    "city": [
+     "Scorcher:6",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     null
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 0,
+    "tactics": 4,
+    "pending": null,
+    "views": 15
+   }
+  },
+  {
+   "turn": 3,
+   "start": {
+    "phase": "main",
+    "turn": 3,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Patrol Officer",
+     "Patrol Officer",
+     "Patrol Striker",
+     "Solar Gaze",
+     "Elias Crane, Heir",
+     "Patrol Striker"
+    ],
+    "deck": 8,
+    "discard": 1,
+    "city": [
+     "Scorcher:6",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     null
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 0,
+    "tactics": 4,
+    "pending": null,
+    "views": 15
+   },
+   "played": {
+    "atk": 5,
+    "rec": 4,
+    "hope": 0
+   },
+   "startLog": [],
+   "actions": [
+    "You strike Commander Rime! Tactic claimed: Thaw the Captive.",
+    "Out of the Dark arrives at HQ.",
+    "Recruited Cord of Candor.",
+    "Cord of Candor arrives at HQ.",
+    "Loyal Goon invades the Sewers."
+   ],
+   "end": {
+    "phase": "main",
+    "turn": 4,
+    "atk": 0,
+    "rec": 0,
+    "hand": 6,
+    "deck": 2,
+    "discard": 9,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     "Loyal Goon:3"
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 0,
+    "tactics": 3,
+    "pending": null,
+    "views": 16
+   }
+  },
+  {
+   "turn": 4,
+   "start": {
+    "phase": "main",
+    "turn": 4,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Patrol Officer",
+     "Patrol Striker",
+     "Patrol Officer",
+     "Patrol Officer",
+     "Patrol Striker",
+     "Patrol Officer"
+    ],
+    "deck": 2,
+    "discard": 9,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     "Loyal Goon:3"
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 0,
+    "tactics": 3,
+    "pending": null,
+    "views": 16
+   },
+   "played": {
+    "atk": 2,
+    "rec": 4,
+    "hope": 0
+   },
+   "startLog": [],
+   "actions": [
+    "Recruited Cord of Candor.",
+    "Off-Duty Vance arrives at HQ.",
+    "Master Strike! Commander Rime strikes.",
+    "The whole HQ freezes. Pay Attack to thaw a Hero before recruiting it."
+   ],
+   "end": {
+    "phase": "main",
+    "turn": 5,
+    "atk": 0,
+    "rec": 0,
+    "hand": 6,
+    "deck": 12,
+    "discard": 0,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     "Loyal Goon:3"
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 5,
+    "tactics": 3,
+    "pending": null,
+    "views": 16
+   }
+  },
+  {
+   "turn": 5,
+   "start": {
+    "phase": "main",
+    "turn": 5,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Patrol Officer",
+     "Patrol Officer",
+     "Elias Crane, Heir",
+     "Cord of Candor",
+     "Solar Gaze",
+     "Wound"
+    ],
+    "deck": 12,
+    "discard": 0,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     "Loyal Goon:3"
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 5,
+    "tactics": 3,
+    "pending": null,
+    "views": 16
+   },
+   "played": {
+    "atk": 5,
+    "rec": 4,
+    "hope": 0
+   },
+   "startLog": [],
+   "actions": [
+    "Defeated Loyal Goon! +1 VP",
+    "KO'd Patrol Striker.",
+    "You thaw Elias Crane, Heir.",
+    "Recruited Elias Crane, Heir.",
+    "Elias Crane, Heir arrives at HQ."
+   ],
+   "end": {
+    "phase": "main",
+    "turn": 6,
+    "atk": 0,
+    "rec": 0,
+    "hand": 6,
+    "deck": 5,
+    "discard": 7,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     null
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 4,
+    "tactics": 3,
+    "pending": "Gauntlets of Triumph",
+    "views": 15
+   }
+  },
+  {
+   "turn": 6,
+   "start": {
+    "phase": "main",
+    "turn": 6,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Patrol Officer",
+     "Patrol Officer",
+     "Gauntlets of Triumph",
+     "Cord of Candor",
+     "Patrol Striker",
+     "Patrol Officer"
+    ],
+    "deck": 5,
+    "discard": 6,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     "Loyal Goon:3",
+     null
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 4,
+    "tactics": 3,
+    "pending": null,
+    "views": 15
+   },
+   "played": {
+    "atk": 11,
+    "rec": 3,
+    "hope": 0
+   },
+   "startLog": [
+    "The Gauntlets shatter the Master Strike.",
+    "KO'd Wound."
+   ],
+   "actions": [
+    "You strike Commander Rime! Tactic claimed: Polar Cyclone.",
+    "Shield the Innocent arrives at HQ.",
+    "Olive and Spear arrives at HQ.",
+    "Steel Bulwark arrives at HQ.",
+    "Shield the Innocent arrives at HQ.",
+    "Off-Duty Vance arrives at HQ.",
+    "A polar cyclone refills the HQ with frozen Heroes.",
+    "Defeated Loyal Goon! +1 VP",
+    "KO'd Patrol Officer.",
+    "Recruited a Grid Operator."
+   ],
+   "end": {
+    "phase": "main",
+    "turn": 7,
+    "atk": 0,
+    "rec": 0,
+    "hand": 6,
+    "deck": 11,
+    "discard": 0,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     null,
+     null
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 5,
+    "tactics": 2,
+    "pending": "Gauntlets of Triumph",
+    "views": 14
+   }
+  },
+  {
+   "turn": 7,
+   "start": {
+    "phase": "main",
+    "turn": 7,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Patrol Striker",
+     "Patrol Striker",
+     "Patrol Officer",
+     "Gauntlets of Triumph",
+     "Patrol Officer"
+    ],
+    "deck": 11,
+    "discard": 0,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     null,
+     null
+    ],
+    "twists": 1,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 5,
+    "tactics": 2,
+    "pending": null,
+    "views": 13
+   },
+   "played": {
+    "atk": 8,
+    "rec": 2,
+    "hope": 0
+   },
+   "startLog": [
+    "The Gauntlets shatter the Master Strike.",
+    "KO'd Patrol Officer."
+   ],
+   "actions": [
+    "You strike Commander Rime! Tactic claimed: Cryo Rifle.",
+    "0 HQ Heroes freeze solid.",
+    "You gain a Wound.",
+    "Recruited a Spark Rookie.",
+    "Scheme Twist 2: Poison the Water Supply.",
+    "You reveal a hand without a Strength Hero."
+   ],
+   "end": {
+    "phase": "main",
+    "turn": 8,
+    "atk": 0,
+    "rec": 0,
+    "hand": 6,
+    "deck": 5,
+    "discard": 7,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     null,
+     null
+    ],
+    "twists": 2,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 5,
+    "tactics": 1,
+    "pending": "Solo Twist — reshape the HQ",
+    "views": 14
+   }
+  },
+  {
+   "turn": 8,
+   "start": {
+    "phase": "main",
+    "turn": 8,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Elias Crane, Heir",
+     "Solar Gaze",
+     "Patrol Officer",
+     "Grid Operator",
+     "Cord of Candor",
+     "Patrol Officer"
+    ],
+    "deck": 5,
+    "discard": 7,
+    "city": [
+     "Loyal Goon:3",
+     "Scorcher:6",
+     "Loyal Goon:3",
+     null,
+     null
+    ],
+    "twists": 2,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 4,
+    "tactics": 1,
+    "pending": null,
+    "views": 14
+   },
+   "played": {
+    "atk": 5,
+    "rec": 6,
+    "hope": 0
+   },
+   "startLog": [
+    "Shield the Innocent arrives at HQ."
+   ],
+   "actions": [
+    "Defeated Loyal Goon! +1 VP",
+    "You draw Cord of Candor.",
+    "Top of the Villain Deck: Stormcaller. Correct — +2 Attack!",
+    "Defeated Scorcher! +4 VP",
+    "KO'd Patrol Officer.",
+    "Recruited Shield the Innocent.",
+    "Olive and Spear arrives at HQ.",
+    "Recruited a Spark Rookie.",
+    "Stormcaller invades the Sewers."
+   ],
+   "end": {
+    "phase": "main",
+    "turn": 9,
+    "atk": 0,
+    "rec": 0,
+    "hand": 6,
+    "deck": 13,
+    "discard": 0,
+    "city": [
+     "Stormcaller:4",
+     "Loyal Goon:3",
+     null,
+     null,
+     null
+    ],
+    "twists": 2,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 4,
+    "tactics": 1,
+    "pending": null,
+    "views": 13
+   }
+  },
+  {
+   "turn": 9,
+   "start": {
+    "phase": "main",
+    "turn": 9,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Patrol Striker",
+     "Elias Crane, Heir",
+     "Patrol Officer",
+     "Patrol Officer",
+     "Patrol Striker",
+     "Spark Rookie"
+    ],
+    "deck": 13,
+    "discard": 0,
+    "city": [
+     "Stormcaller:4",
+     "Loyal Goon:3",
+     null,
+     null,
+     null
+    ],
+    "twists": 2,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 4,
+    "tactics": 1,
+    "pending": null,
+    "views": 13
+   },
+   "played": {
+    "atk": 6,
+    "rec": 4,
+    "hope": 0
+   },
+   "startLog": [],
+   "actions": [
+    "Defeated Loyal Goon! +1 VP",
+    "KO'd Patrol Officer.",
+    "You thaw Shield the Innocent.",
+    "Recruited Shield the Innocent.",
+    "Out of the Dark arrives at HQ.",
+    "Stormcaller invades the Sewers."
+   ],
+   "end": {
+    "phase": "main",
+    "turn": 10,
+    "atk": 0,
+    "rec": 0,
+    "hand": 6,
+    "deck": 4,
+    "discard": 8,
+    "city": [
+     "Stormcaller:4",
+     "Stormcaller:4",
+     null,
+     null,
+     null
+    ],
+    "twists": 2,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 3,
+    "tactics": 1,
+    "pending": null,
+    "views": 13
+   }
+  },
+  {
+   "turn": 10,
+   "start": {
+    "phase": "main",
+    "turn": 10,
+    "atk": 0,
+    "rec": 0,
+    "hand": [
+     "Elias Crane, Heir",
+     "Solar Gaze",
+     "Patrol Striker",
+     "Spark Rookie",
+     "Patrol Officer",
+     "Gauntlets of Triumph"
+    ],
+    "deck": 4,
+    "discard": 8,
+    "city": [
+     "Stormcaller:4",
+     "Stormcaller:4",
+     null,
+     null,
+     null
+    ],
+    "twists": 2,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 3,
+    "tactics": 1,
+    "pending": null,
+    "views": 13
+   },
+   "played": {
+    "atk": 14,
+    "rec": 4,
+    "hope": 0
+   },
+   "startLog": [],
+   "actions": [],
+   "end": {
+    "phase": "won",
+    "turn": 10,
+    "atk": 6,
+    "rec": 6,
+    "hand": 1,
+    "deck": 2,
+    "discard": 8,
+    "city": [
+     "Stormcaller:4",
+     "Stormcaller:4",
+     null,
+     null,
+     null
+    ],
+    "twists": 2,
+    "escaped": 0,
+    "hope": 0,
+    "mastermind": "Commander Rime",
+    "scheme": "Poison the Water Supply",
+    "minions": 0,
+    "frozen": 5,
+    "tactics": 0,
+    "pending": null,
+    "views": 14
+   }
+  }
+ ],
+ "endText": "VICTORY · TURN 10\nHALCYON HOLDS\n\nCommander Rime is defeated. Poison the Water Supply is foiled.\n\n32\nVICTORY PTS\n-6\n2 TWISTS × 3\n0\nESCAPES\n26\nSCORE\nB\nRATING\n32\nBEST\nPLAY AGAIN\nTITLE SCREEN",
+ "errs": []
+}
