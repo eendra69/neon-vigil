@@ -855,6 +855,15 @@ export function drawCardBack(): HTMLCanvasElement {
   const ctx = cv.getContext('2d')!;
   roundRect(ctx, 0, 0, ART_W, ART_H, 34);
   ctx.clip();
+  const painted = artImages.get('card_back');
+  if (painted) {
+    ctx.drawImage(painted, 0, 0, ART_W, ART_H);
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = INK;
+    roundRect(ctx, 6, 6, ART_W - 12, ART_H - 12, 28);
+    ctx.stroke();
+    return cv;
+  }
   const cx = ART_W / 2;
   const cy = ART_H / 2;
   // sunburst of alternating red and yellow rays
