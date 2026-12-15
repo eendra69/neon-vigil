@@ -63,7 +63,8 @@ export type GameEvent =
   | { type: 'endTurn' }
   | { type: 'hope'; value: number }
   | { type: 'transform'; uid: number; into: number }
-  | { type: 'freeze' }
+  | { type: 'freeze'; slots: number[] }
+  | { type: 'thaw'; index: number }
   | { type: 'note'; text: string }
   | { type: 'won' }
   | { type: 'lost'; reason: string };
@@ -738,11 +739,13 @@ function makeMinion(g: GameState, c: CardInst, kind: 'swine' | 'bodyguard'): voi
   log(g, `${c.def.name} becomes a ${kind === 'swine' ? 'Hexed Swine' : 'Corrupted Bodyguard'}.`);
 }
 
+function frozenSlots(g: GameState): number[] { return g.frozen.map((f, i) => (f && g.hq[i] ? i : -1)).filter((i) => i >= 0); }
+
 function mixFrozen(g: GameState): void {
   const idx = g.hq.map((c, i) => (c && g.frozen[i] ? i : -1)).filter((i) => i >= 0);
   const cards = shuffle(idx.map((i) => g.hq[i]!), g.rng);
   idx.forEach((i, k) => { g.hq[i] = cards[k]; });
-  g.events.push({ type: 'freeze' });
+  g.events.push({ type: 'freeze', slots: frozenSlots(g) });
 }
 
 // ---------------------------------------------------------------- effect context
@@ -1263,7 +1266,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       const cards = g.hq.map((c, i) => (c ? takeFromHQ(g, i) : null)).filter((c): c is CardInst => !!c);
       g.heroDeck.unshift(...shuffle(cards, g.rng));
       for (let i = 0; i < 5; i += 1) { refillHQ(g, i); if (g.hq[i]) g.frozen[i] = true; }
-      g.events.push({ type: 'freeze' });
+      g.events.push({ type: 'freeze', slots: frozenSlots(g) });
       note(g, 'A polar cyclone refills the HQ with frozen Heroes.');
     },
     freeze: (n) => {
@@ -1586,7 +1589,7 @@ export function unfreezeCost(g: GameState): number { return g.mastermind.baseId 
 
 export function unfreeze(g: GameState, idx: number): boolean {
   if (!canEngage(g) || !g.frozen[idx] || !g.hq[idx] || fightBudget(g, false) < unfreezeCost(g)) return false;
-  exec(g, () => { payFight(g, unfreezeCost(g), false); g.frozen[idx] = false; note(g, `You thaw ${g.hq[idx]!.def.name}.`); });
+  exec(g, () => { payFight(g, unfreezeCost(g), false); g.frozen[idx] = false; g.events.push({ type: 'thaw', index: idx }); note(g, `You thaw ${g.hq[idx]!.def.name}.`); });
   run(g);
   return true;
 }

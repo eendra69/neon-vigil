@@ -67,6 +67,7 @@ export class Fx {
     }));
     this.points.frustumCulled = false;
     this.group.add(this.points);
+    this.initSpikes();
     scene.add(this.group);
     this.flashEl = document.getElementById('flash');
   }
@@ -240,7 +241,133 @@ export class Fx {
     this.emit(at.clone().setY(0.2), { count: 60, color, speed: 2.4, size: 0.1, life: 0.9, up: 2.5, gravity: 2, spread: 0.4 });
   }
 
+  // ---- spikes: angular, ink-outlined ice crystals and flame tongues, drawn as two instanced meshes ----
+  private static readonly MAX_SPIKES = 96;
+  private spikes: { pos: THREE.Vector3; rot: THREE.Quaternion; fill: THREE.Color; ink: THREE.Color; life: number; max: number; grow: number; target: number; rise: number }[] = [];
+  private spikeFill!: THREE.InstancedMesh;
+  private spikeInk!: THREE.InstancedMesh;
+  private sM = new THREE.Matrix4();
+  private sS = new THREE.Vector3();
+  private sE = new THREE.Euler();
+  private static readonly ICE = new THREE.Color('#e4f9ff');
+  private static readonly ICE_INK = new THREE.Color('#16303f');
+  private static readonly FIRE = ['#ffd23f', '#ff8a1a', '#ff4a1a'].map((c) => new THREE.Color(c));
+  private static readonly FIRE_INK = new THREE.Color('#2a0d06');
+
+  private initSpikes(): void {
+    const geo = new THREE.OctahedronGeometry(0.5, 0);
+    const mk = (side: THREE.Side) => {
+      const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', side, toneMapped: false }), Fx.MAX_SPIKES);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.setColorAt(0, new THREE.Color());
+      m.count = 0;
+      m.frustumCulled = false;
+      this.group.add(m);
+      return m;
+    };
+    this.spikeFill = mk(THREE.FrontSide);
+    this.spikeInk = mk(THREE.BackSide);
+  }
+
+  private addSpike(pos: THREE.Vector3, tilt: number, fill: THREE.Color, ink: THREE.Color, o: { life: number; max: number; grow: number; target: number; rise: number }): void {
+    if (this.spikes.length >= Fx.MAX_SPIKES) this.spikes.shift();
+    this.sE.set((this.rng() - 0.5) * tilt, this.rng() * Math.PI, (this.rng() - 0.5) * tilt);
+    this.spikes.push({ pos, rot: new THREE.Quaternion().setFromEuler(this.sE), fill, ink, ...o });
+  }
+
+  /** Comic flame tongues in three fire tones that shoot up, lick and burn out. */
+  private flames(at: THREE.Vector3, n = 10): void {
+    for (let i = 0; i < n; i += 1) {
+      const a = this.rng() * Math.PI * 2;
+      const r = this.rng() * 0.55;
+      this.addSpike(new THREE.Vector3(at.x + Math.cos(a) * r * 0.7, 0.15, at.z + Math.sin(a) * r), 0.6, Fx.FIRE[i % 3], Fx.FIRE_INK,
+        { life: -i * 0.04, max: 0.7 + this.rng() * 0.3, grow: 0.12, target: 0.45 + this.rng() * 0.4, rise: 1.2 + this.rng() * 0.8 });
+    }
+  }
+
+  /** Frost crust over a card slot: a cluster of ice spikes plus cold mist. */
+  frost(at: THREE.Vector3, delay = 0): void {
+    this.later(delay, () => {
+      const n = 9;
+      for (let i = 0; i < n; i += 1) {
+        const a = (i / n) * Math.PI * 2 + this.rng() * 0.6;
+        const r = 0.15 + this.rng() * 0.5;
+        this.addSpike(new THREE.Vector3(at.x + Math.cos(a) * r * 0.7, 0.2, at.z + Math.sin(a) * r), 0.9, Fx.ICE, Fx.ICE_INK,
+          { life: -i * 0.035, max: 1.25, grow: 0.22, target: 0.6 + this.rng() * 0.45, rise: 0 });
+      }
+      this.ring(at.clone().setY(0.14), '#9fe8ff', 1.4, 0.55);
+      this.emit(at.clone().setY(0.25), { count: 26, color: '#e8fbff', speed: 0.9, size: 0.12, life: 1.1, up: 0.6, gravity: 0.2, drag: 1.5, jitter: 1.1 });
+    });
+  }
+
+  private updateSpikes(dt: number): void {
+    let k = 0;
+    for (let i = this.spikes.length - 1; i >= 0; i -= 1) {
+      const c = this.spikes[i];
+      c.life += dt;
+      if (c.life >= c.max) { this.spikes.splice(i, 1); continue; }
+      if (c.life < 0) continue;
+      const grow = Math.min(1, c.life / c.grow);
+      const melt = Math.max(0.001, 1 - Math.max(0, (c.life - c.max * 0.6) / (c.max * 0.4)));
+      if (c.rise) c.pos.y += c.rise * dt;
+      this.sS.set(c.target * 0.55, c.target * (0.2 + 1.3 * (1 - (1 - grow) ** 3)), c.target * 0.55).multiplyScalar(melt);
+      this.sM.compose(c.pos, c.rot, this.sS);
+      this.spikeFill.setMatrixAt(k, this.sM);
+      this.spikeFill.setColorAt(k, c.fill);
+      this.sM.compose(c.pos, c.rot, this.sS.multiplyScalar(1.12));
+      this.spikeInk.setMatrixAt(k, this.sM);
+      this.spikeInk.setColorAt(k, c.ink);
+      k += 1;
+    }
+    for (const m of [this.spikeFill, this.spikeInk]) {
+      m.count = k;
+      m.visible = k > 0;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** Ice cracking open: shard spray, a ring and slow-rising steam. */
+  thawBurst(at: THREE.Vector3): void {
+    const p = at.clone().setY(0.25);
+    this.ring(at.clone().setY(0.14), '#bff0ff', 1.6, 0.45);
+    this.shards(p, '#d8f6ff', 18);
+    this.emit(p, { count: 20, color: '#ffffff', speed: 3.5, size: 0.09, life: 0.4, spread: 0.6 });
+    this.later(0.12, () => this.emit(p, { count: 30, color: '#f2f5f8', speed: 0.5, size: 0.32, life: 1.4, up: 1, gravity: 1.1, drag: 1.2, jitter: 0.9 }));
+  }
+
+  /** Master Strike deflected: bolts hit a shield and glance off sideways. */
+  shieldBlock(from: THREE.Vector3, at: THREE.Vector3): void {
+    this.bolt(from, at, '#ff3d3d', 0.4);
+    this.later(0.1, () => {
+      this.ring(at, '#ffd23f', 2.2, 0.6, false);
+      this.ring(at, '#ffffff', 1.3, 0.35, false);
+      for (let i = 0; i < 3; i += 1) {
+        const out = at.clone().add(new THREE.Vector3((i - 1) * 2.4, 0.8 + this.rng() * 0.6, -0.6 - this.rng()));
+        this.bolt(at, out, '#ffd23f', 0.35);
+      }
+      this.emit(at, { count: 50, color: '#ffe680', speed: 5, size: 0.11, life: 0.55, spread: 0.7 });
+      this.hitstop = Math.max(this.hitstop, 0.06);
+    });
+  }
+
+  /** A card settling on the street: low puff of dust. */
+  dust(at: THREE.Vector3): void {
+    this.ring(at.clone().setY(0.03), '#c9b28a', 1.1, 0.4);
+    this.emit(at.clone().setY(0.08), { count: 22, color: '#d8c7a6', speed: 1.6, size: 0.13, life: 0.6, spread: 0.12, up: 0.25, gravity: 0.3, drag: 3 });
+  }
+
+  /** Fire consuming a card: a short flame column, licks of fire and embers. */
+  burn(at: THREE.Vector3): void {
+    this.flames(at, 11);
+    this.ring(at.clone().setY(0.12), '#ff7a1a', 1.5, 0.5);
+    this.emit(at.clone().setY(0.15), { count: 60, color: '#ffb02e', speed: 1.4, size: 0.24, life: 0.8, up: 2.2, gravity: 2.2, drag: 1.6, jitter: 0.8 });
+    this.emit(at.clone().setY(0.15), { count: 30, color: '#ff3d1a', speed: 1, size: 0.12, life: 0.7, up: 1.8, gravity: 1.6, jitter: 0.6 });
+    this.later(0.35, () => this.embers(at.clone().setY(0.2), '#ff8a2d'));
+  }
+
   update(dt: number): void {
+    this.updateSpikes(dt);
     const n = MAX_P;
     for (let k = 0; k < n; k += 1) {
       if (this.life[k] <= 0) { this.size[k] = 0; continue; }

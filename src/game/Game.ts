@@ -9,6 +9,7 @@ import { AudioSystem } from '../systems/AudioSystem';
 import { Environment, createPad, labelTexture, refreshLabels, type Pad } from '../render/Environment';
 import { CardView, CARD_H, CARD_W, type Placement } from '../render/CardView';
 import { Fx } from '../render/Fx';
+import { ComicFx } from '../render/ComicFx';
 import { backTexture, loadCardArt, loadFonts, refreshCardTextures, setMaxAnisotropy, cardTexture, setCardTextureScale } from '../render/CardArt';
 import { Hud, type Inspectable } from '../ui/Hud';
 import {
@@ -120,7 +121,12 @@ export class Game {
   private lowFpsTime = 0;
   private dprCap = 2;
   private pausedForScreenshot = false;
-  private reducedMotion = false;
+  private _reducedMotion = false;
+  private get reducedMotion(): boolean { return this._reducedMotion; }
+  private set reducedMotion(v: boolean) { this._reducedMotion = v; if (this.comic) this.comic.reducedMotion = v; }
+  private comic!: ComicFx;
+  /** Last city index per villain uid, to spot villains sliding along the street. */
+  private cityIdx = new Map<number, number>();
   private paused = false;
   private screen: 'loading' | 'title' | 'play' | 'end' = 'loading';
   private hard = false;
@@ -147,6 +153,7 @@ export class Game {
     if (this.quality === 'low') setCardTextureScale(0.75);
     this.env = new Environment(this.scene, this.quality);
     this.fx = new Fx(this.scene, this.camera);
+    this.comic = new ComicFx(document.getElementById('app')!);
 
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.quality === 'high' ? 4 : 2 });
     this.composer = new EffectComposer(this.renderer, rt);
@@ -169,7 +176,7 @@ export class Game {
       onSound: (muted) => this.audio.setMuted(muted),
       onVolumes: (m, s) => this.audio.setVolumes(m, s),
       onMotion: (r) => { this.reducedMotion = r; },
-      onInspectAction: (t) => this.activate(t as Target),
+      onInspectAction: (t) => { if (t) this.activate(t as Target); },
       uiSound: () => { this.audio.unlock(); this.audio.ui(); },
       onDeckList: (which) => this.showPile(which),
     });
@@ -473,6 +480,8 @@ export class Game {
   }
 
   private clearViews(): void {
+    this.cityIdx.clear();
+    this.comic?.clear();
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
     for (const b of this.badgeSprites.values()) b.sprite.removeFromParent();
@@ -561,7 +570,10 @@ export class Game {
           this.at(seq + 0.55, () => {
             this.audio.strike();
             const from = new THREE.Vector3(L.mastermind.x, 0.4, L.mastermind.z);
-            if (!this.reducedMotion) for (let i = 0; i < 3; i += 1) this.fx.bolt(from, this.screenToWorld(this.m.W / 2 + (i - 1) * 120, this.m.handY, 1.5), '#ff3d3d', 0.5);
+            if (e.safe) {
+              this.audio.shield();
+              this.fx.shieldBlock(from, this.screenToWorld(this.m.W / 2, this.m.handY, 1.5));
+            } else if (!this.reducedMotion) for (let i = 0; i < 3; i += 1) this.fx.bolt(from, this.screenToWorld(this.m.W / 2 + (i - 1) * 120, this.m.handY, 1.5), '#ff3d3d', 0.5);
             this.fx.flash('rgba(255,20,30,0.7)', this.reducedMotion ? 0.15 : 0.6);
             this.fx.addShake(e.safe ? 0.3 : 0.7);
             this.banner(`${g.mastermind.name} strikes`, e.safe ? 'MASTER STRIKE — BLOCKED' : 'MASTER STRIKE', '#ff3d4d', 1.6);
@@ -587,7 +599,16 @@ export class Game {
           break;
         case 'play':
           this.at(0, () => this.audio.play(e.power));
-          if (e.power) this.at(0.15, () => this.hud.powerPing());
+          if (e.power) {
+            const card = g.played.find((c) => c.uid === e.uid);
+            const fac = card && card.def.kind === 'hero' ? card.def.faction : 'basic';
+            this.at(0.15, () => this.hud.powerPing());
+            this.at(0.32, () => {
+              this.audio.power(fac);
+              const v = this.views.get(e.uid);
+              if (v && v.layer === 'overlay') this.comic.power(v.group.position.x, this.m.H - v.group.position.y - this.m.ch * 0.25, FACTION_INFO[fac].color, FACTION_INFO[fac].glyph);
+            });
+          }
           break;
         case 'defeat':
           this.fates.set(e.uid, 'defeat');
@@ -618,7 +639,20 @@ export class Game {
           break;
         case 'ko':
           this.fates.set(e.uid, 'ko');
-          this.at(0, () => this.audio.ko());
+          {
+            const v = this.views.get(e.uid);
+            const pos = v ? v.group.position.clone() : null;
+            const layer = v?.layer;
+            const card = g.ko.find((c) => c.uid === e.uid);
+            const col = card && card.def.kind === 'hero' ? FACTION_INFO[card.def.faction].color : '#ff3d3d';
+            this.at(0, () => {
+              this.audio.ko();
+              this.audio.koRip();
+              if (pos && layer === 'overlay') this.comic.scraps(pos.x, this.m.H - pos.y, col);
+              else if (pos) this.fx.shards(pos.setY(0.3), col, 16);
+              else { const d = this.hud.discardScreenPos(); this.comic.scraps(d.x + 40, d.y - 50, col); }
+            });
+          }
           break;
         case 'draw':
           this.at(seq * 0.3, () => this.audio.draw());
@@ -656,7 +690,14 @@ export class Game {
           break;
         }
         case 'freeze':
-          this.at(seq, () => { this.audio.twist(); this.toast('An HQ space is frozen solid.'); });
+          this.at(seq, () => {
+            this.audio.freeze();
+            e.slots.forEach((i, k) => this.fx.frost(new THREE.Vector3(L.hq[i].x, 0, L.hq[i].z), this.reducedMotion ? 0 : k * 0.07));
+          });
+          seq += 0.4;
+          break;
+        case 'thaw':
+          this.at(0, () => { this.audio.thaw(); this.fx.thawBurst(new THREE.Vector3(L.hq[e.index].x, 0, L.hq[e.index].z)); });
           break;
         case 'note':
           this.at(seq * 0.5, () => this.toast(e.text));
@@ -761,6 +802,7 @@ export class Game {
     const canAct = g.phase === 'main' && !g.pending && g.queue.length === 0;
 
     // city
+    let slid = false;
     g.city.forEach((c, i) => {
       if (!c) return;
       seen.add(c.uid);
@@ -785,7 +827,16 @@ export class Game {
           });
         });
       } else if (snap) v.snap(target);
-      else v.goTo(target, 0.5, 0.25);
+      else {
+        v.goTo(target, 0.5, 0.25);
+        const prev = this.cityIdx.get(c.uid);
+        if (prev !== undefined && prev !== i) {
+          if (!slid) { slid = true; this.audio.slide(); }
+          const p = target.pos.clone();
+          this.at(0.45, () => this.fx.dust(p));
+        }
+      }
+      this.cityIdx.set(c.uid, i);
       v.glowTarget = canAct && canFightVillain(g, i) ? 1.5 : 0;
       v.glowUniforms.uColor.value.set('#ffd9a0');
       this.updateBadge(v, c.uid, this.villainChips(c, i));
@@ -934,8 +985,9 @@ export class Game {
       }
       case 'hqKO':
         this.at(Math.max(0, this.seqUntil - this.time) - 0.3, () => {
-          v.dissolve('#ff2d2d', 1.2);
-          this.fx.emit(v.group.position.clone().setY(0.2), { count: 50, color: '#ff4d2d', speed: 2.5, size: 0.12, life: 0.9, up: 2, gravity: 1 });
+          v.dissolve('#ff7a1a', 1.2);
+          this.audio.burn();
+          this.fx.burn(v.group.position.clone().setY(0));
         });
         break;
       default:
@@ -1517,6 +1569,30 @@ export class Game {
       },
       setReducedMotion: (enabled: boolean) => { this.reducedMotion = enabled; },
       hideDebugUi: () => undefined,
+      fxDemo: (name: string) => {
+        // Fires one Priority-1 effect at a representative spot, without touching game state (QA only).
+        if (!this.g || this.screen !== 'play') return false;
+        const L = this.layout;
+        const hq = (i: number) => new THREE.Vector3(L.hq[i].x, 0, L.hq[i].z);
+        const d = this.hud.discardScreenPos();
+        switch (name) {
+          case 'freeze': this.audio.freeze(); [0, 1, 2, 3, 4].forEach((i) => this.fx.frost(hq(i), i * 0.07)); break;
+          case 'thaw': this.audio.thaw(); this.fx.thawBurst(hq(2)); break;
+          case 'burn': this.audio.burn(); this.fx.burn(hq(1)); break;
+          case 'dust': this.audio.slide(); this.fx.dust(new THREE.Vector3(L.city[2].x, 0, L.city[2].z)); break;
+          case 'shield': this.audio.shield(); this.fx.shieldBlock(new THREE.Vector3(L.mastermind.x, 0.4, L.mastermind.z), this.screenToWorld(this.m.W / 2, this.m.handY, 1.5)); break;
+          case 'power': this.audio.power('covert'); this.comic.power(this.m.W * 0.4, this.m.H * 0.6, FACTION_INFO.covert.color, FACTION_INFO.covert.glyph); break;
+          case 'ko': this.audio.koRip(); this.comic.scraps(d.x + 40, d.y - 50, FACTION_INFO.strength.color); break;
+          default: return false;
+        }
+        return true;
+      },
+      botLive: () => {
+        const g = this.g;
+        if (!g || this.screen !== 'play' || g.phase !== 'main') return g?.phase;
+        this.act(() => botStep(g));
+        return g.phase;
+      },
       bot: (steps: number) => {
         // Fast-forward through rules only (no per-step animation), then snap visuals.
         const g = this.g;

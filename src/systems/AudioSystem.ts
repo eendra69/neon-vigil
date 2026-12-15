@@ -142,6 +142,47 @@ export class AudioSystem {
   denied(): void { this.tone(180, 0.15, 'square', 0.06, { filter: 900 }); this.tone(150, 0.18, 'square', 0.06, { at: 0.08, filter: 900 }); }
   turn(): void { this.tone(523, 0.12, 'triangle', 0.06); this.tone(784, 0.2, 'triangle', 0.06, { at: 0.07 }); }
   win(): void { [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => this.tone(f, 0.9, 'triangle', 0.1, { at: i * 0.11 })); }
+  /** Ice creeping over the HQ: brittle crackles plus glassy glints. */
+  freeze(): void {
+    for (let i = 0; i < 7; i += 1) this.burst(0.06, 0.1, { at: i * 0.055 + Math.random() * 0.02, freq: 5200 + Math.random() * 2500, q: 6 });
+    [2637, 3136, 3951].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.035, { at: 0.12 + i * 0.09 }));
+    this.tone(180, 0.6, 'triangle', 0.06, { slide: 120, filter: 700 });
+  }
+  /** Ice cracking open, then a short steam hiss. */
+  thaw(): void {
+    this.burst(0.08, 0.3, { freq: 2600, q: 3 });
+    this.tone(1200, 0.12, 'square', 0.05, { slide: 300, filter: 3000 });
+    this.burst(0.55, 0.09, { at: 0.08, type: 'highpass', freq: 3000, sweep: 6000 });
+    this.tone(1568, 0.3, 'sine', 0.04, { at: 0.12 });
+  }
+  /** A card torn out of the deck: two fast ripping noise sweeps. */
+  koRip(): void {
+    this.burst(0.12, 0.22, { freq: 900, sweep: 4200, q: 1.5 });
+    this.burst(0.16, 0.18, { at: 0.1, freq: 1400, sweep: 5200, q: 1.5 });
+    this.tone(240, 0.25, 'sawtooth', 0.04, { at: 0.04, slide: 90, filter: 900 });
+  }
+  /** Superpower: a rising arpeggio whose interval depends on the hero class. */
+  power(faction: string): void {
+    const roots: Record<string, number[]> = {
+      strength: [392, 523, 784], instinct: [440, 659, 880], covert: [466, 622, 932],
+      tech: [523, 784, 1046], ranged: [587, 880, 1175], basic: [523, 659, 784],
+    };
+    (roots[faction] ?? roots.basic).forEach((f, i) => this.tone(f, 0.28, i === 2 ? 'sine' : 'triangle', 0.07, { at: 0.02 + i * 0.05 }));
+    this.burst(0.18, 0.06, { at: 0.12, freq: 6000, q: 2 });
+  }
+  /** Master Strike deflected: an inharmonic metal clang with a long ring. */
+  shield(): void {
+    [523, 1243, 1897, 2681].forEach((f, i) => this.tone(f, 1.2 - i * 0.2, 'sine', 0.09 - i * 0.015));
+    this.burst(0.06, 0.25, { freq: 3000, q: 2 });
+    this.tone(110, 0.4, 'triangle', 0.12, { slide: 70 });
+  }
+  /** Villain sliding one space along the street. */
+  slide(): void { this.burst(0.28, 0.08, { type: 'lowpass', freq: 400, sweep: 1400, q: 0.7 }); this.tone(90, 0.22, 'triangle', 0.06, { slide: 60 }); }
+  /** An HQ hero burned by an escaping villain: fire whoosh and crackle. */
+  burn(): void {
+    this.burst(0.7, 0.22, { type: 'lowpass', freq: 300, sweep: 2400, q: 0.8 });
+    for (let i = 0; i < 5; i += 1) this.burst(0.03, 0.12, { at: 0.15 + i * 0.09 + Math.random() * 0.04, freq: 3500, q: 4 });
+  }
   lose(): void { [392, 349, 311, 233].forEach((f, i) => this.tone(f, 1.0, 'sawtooth', 0.08, { at: i * 0.3, filter: 1200 })); }
 
   startMusic(): void {

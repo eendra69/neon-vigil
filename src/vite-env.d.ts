@@ -42,6 +42,10 @@ interface ThreeGameTestHooks {
   /** Hide debug UI (lil-gui) before capturing. */
   hideDebugUi(hidden: boolean): void | Promise<void>;
   bot?(steps: number): unknown;
+  /** One bot decision through the normal animated path (events drive VFX/SFX). Returns the phase. */
+  botLive?(): unknown;
+  /** Fire one named effect in place (freeze, thaw, burn, dust, shield, power, ko) for visual QA. */
+  fxDemo?(name: string): boolean;
   act?(name: string, arg?: number): unknown;
   screenPos?(what: string, index?: number): { x: number; y: number } | null;
 }
