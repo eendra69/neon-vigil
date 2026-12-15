@@ -35,7 +35,7 @@ export const HERO_SETS: HeroSet[] = [
       art: art('broad', 'crest', 'fist', '#fff0a0', 205, true),
       play: (fx) => {
         fx.atk(fx.hopeLevel());
-        if (fx.power('aegis')) fx.atk(fx.playedCount((d) => d.team === 'aegis'));
+        if (fx.power('aegis')) fx.atk(fx.playedCount((d, c) => (c.teamAs ?? d.team) === 'aegis'));
         if (fx.power('ranged')) fx.rescue(1);
         if (fx.power('strength', 2)) fx.gainFromHQ(() => true, true, 'discard', 'Gain a Hero from the HQ');
       } },
@@ -229,7 +229,7 @@ export const HERO_SETS: HeroSet[] = [
       play: (fx) => { fx.atk(Math.floor(fx.g.victory.length / 3)); fx.extraNextHand(1); } },
     { id: 'ae_high', name: 'The Highwire Avenger', faction: C('instinct'), cost: 7, rec: 0, atk: 3, atkPlus: true, count: 1, rarity: 'rare',
       text: 'You get +1 Attack for every 3 cards in your Victory Pile. [ascendant]: You get +1 Attack for each other Ascendant Hero you played this turn.', art: art('slim', 'mask', 'lunge', '#fff0a0', 304, true),
-      play: (fx) => { fx.atk(Math.floor(fx.g.victory.length / 3)); if (fx.power('ascendant')) fx.atk(fx.playedCount((d) => d.team === 'ascendant')); } },
+      play: (fx) => { fx.atk(Math.floor(fx.g.victory.length / 3)); if (fx.power('ascendant')) fx.atk(fx.playedCount((d, c) => (c.teamAs ?? d.team) === 'ascendant')); } },
   ]),
 
   // ───────────── CIRCUIT (Ascendants) — Tech + villain-group sets

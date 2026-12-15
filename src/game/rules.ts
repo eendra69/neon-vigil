@@ -19,6 +19,8 @@ export interface CardInst {
   minion?: 'swine' | 'bodyguard';
   /** Hero Class chosen for this turn (Thoughtsense / Morph). */
   classAs?: HeroClass;
+  /** Team taken on for this turn (Morph copies). */
+  teamAs?: Team;
   /** Transformed away this turn: still counts as played, leaves the game at end of turn. */
   gone?: boolean;
   /** Set aside: returns to hand with the next hand. */
@@ -132,6 +134,8 @@ export interface GameState {
   minions: CardInst[];
   mastermindHostages: CardInst[];
   supportLeft: number;
+  /** Wound Deck: 30 cards; when it runs out, nobody gains Wounds (rulebook p.16). */
+  woundsLeft: number;
   sidekickLeft: number;
   atk: number;
   rec: number;
@@ -281,7 +285,7 @@ export function newGame(input: Settings): GameState {
     deck, hand: [], discard: [], played: [], victory: [], ko: [], removed: [],
     hq: [null, null, null, null, null], frozen: [false, false, false, false, false], city: [null, null, null, null, null],
     escaped: [], villainDeck, heroDeck, bystanderDeck, tactics, minions: [], mastermindHostages: [],
-    supportLeft: SUPPORT.count, sidekickLeft: SIDEKICK.count,
+    supportLeft: SUPPORT.count, sidekickLeft: SIDEKICK.count, woundsLeft: 30,
     atk: 0, rec: 0, seaAtk: 0, hope: 0, twists: 0, twistTotal: sc.twists, maxTwists: sc.twists,
     escapedBystanders: 0, koBystanders: 0, laborDue: 0,
     actedThisTurn: false, healed: false, sidekickUsed: false, fightCrimeUsed: false, inverted: false, blankNext: false, recruitTop: false,
@@ -379,12 +383,15 @@ function takeFromHQ(g: GameState, i: number): CardInst | null {
 }
 
 function gainWound(g: GameState, toTop = false): void {
-  if (!g.bulwarkUsed && g.hand.some((c) => c.def.id === 'pg_bulwark')) {
+  if (g.woundsLeft <= 0) { log(g, 'The Wound Deck is empty — no Wound is gained.'); return; }
+  // "Reveal" covers cards in hand and cards already played this turn (rulebook p.17).
+  if (!g.bulwarkUsed && [...g.hand, ...g.played].some((c) => c.def.id === 'pg_bulwark')) {
     g.bulwarkUsed = true;
     note(g, 'Steel Bulwark blocks the Wound — you rescue a Bystander instead.');
     rescue(g, 1);
     return;
   }
+  g.woundsLeft -= 1;
   const w = inst(WOUND);
   if (toTop) g.deck.push(w); else g.discard.push(w);
   g.stats.wounds += 1;
@@ -426,10 +433,14 @@ export function teamTriggers(g: GameState, c: CardInst): { team: Team; active: b
     const t = m[1] as Team;
     if (!(t in TEAM_INFO) || out.some((o) => o.team === t)) continue;
     const need = m[2] ? 2 : 1;
-    const have = g.played.filter((p) => p !== c && p.def.kind === 'hero' && p.def.team === t).length;
+    const have = g.played.filter((p) => p !== c && p.def.kind === 'hero' && teamOf(p) === t).length;
     out.push({ team: t, active: have >= need });
   }
   return out;
+}
+
+export function teamOf(c: CardInst): Team | undefined {
+  return c.def.kind === 'hero' ? c.teamAs ?? c.def.team : undefined;
 }
 
 export function isClass(c: CardInst, cls: Faction): boolean {
@@ -578,7 +589,8 @@ function escape(g: GameState, v: CardInst): void {
   const heroes = v.captured.filter((c) => c.def.kind === 'hero');
   v.captured.length = 0;
   g.escapedBystanders += bys.length;
-  for (const h of heroes) g.ko.push(h);
+  // Captured Heroes are carried into the Escape Pile; that causes no discard (rulebook p.18).
+  g.escaped.push(...heroes);
   if (g.scheme.aside === null && v.def.id === 'cr_inverso') g.scheme.blockMM = false;
   add(g, () => {
     const opts = g.hq.filter((h): h is CardInst => !!h && cardCost(h.def) <= 6);
@@ -597,7 +609,7 @@ function escape(g: GameState, v: CardInst): void {
 }
 
 function doStrike(g: GameState, c: CardInst): void {
-  const gaunt = g.hand.find((h) => h.def.id === 'vk_gauntlets');
+  const gaunt = [...g.hand, ...g.played].find((h) => h.def.id === 'vk_gauntlets');
   const resolve = () => {
     g.ko.push(c);
     g.events.push({ type: 'strike', safe: false });
@@ -708,8 +720,9 @@ function koOwnPrompt(g: GameState, optional: boolean, cb?: (c: CardInst | null) 
   if (!options.length) cb?.(null);
 }
 
+/** "Your Heroes": Heroes in your hand plus those you played this turn — not your deck or discard pile (rulebook p.17). */
 function yourHeroes(g: GameState): CardInst[] {
-  return [...g.hand, ...g.played.filter((c) => !c.gone), ...g.discard].filter((c) => c.def.kind === 'hero');
+  return heroesYouHave(g);
 }
 
 function moveTopHero(g: GameState): void {
@@ -891,7 +904,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
     setTrack: (v) => setHope(g, v),
     hopeLevel: () => hopeLevel(g),
     fearLevel: () => fearLevel(g),
-    power: (key, n = 1) => g.played.filter((c) => c !== self && c.def.kind === 'hero' && (isClass(c, key as Faction) || c.def.team === key)).length >= n,
+    power: (key, n = 1) => g.played.filter((c) => c !== self && c.def.kind === 'hero' && (isClass(c, key as Faction) || teamOf(c) === key)).length >= n,
     playedCount: (pred, excludeSelf = true) => g.played.filter((c) => (!excludeSelf || c !== self) && c.def.kind === 'hero' && pred(c.def, c)).length,
     classesHave: () => new Set(heroesYouHave(g).map((c) => c.classAs ?? (c.def as HeroDef).faction).filter((f) => f !== 'basic')).size,
     countClassHave: (cls) => countClass(g, cls),
@@ -984,6 +997,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       g.played.filter((c) => c !== s && c.def.kind === 'hero' && c.def.id !== 'mm_morph'), false, (c) => {
         if (!c || c.def.kind !== 'hero') return;
         s.classAs = (c.classAs ?? c.def.faction) as HeroClass;
+        s.teamAs = teamOf(c);
         g.atk += c.def.atk; g.rec += c.def.rec;
         note(g, `Morph copies ${c.def.name}.`);
         if (c.def.play) c.def.play(makeFx(g, s), s);
@@ -1168,6 +1182,9 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       g.stats.defeated = Math.max(0, g.stats.defeated - 1);
       enterCity(g, s);
       if (forward) { const i = g.city.indexOf(s); if (i >= 0 && i < BRIDGE && !g.city[i + 1]) { g.city[i + 1] = s; g.city[i] = null; } }
+      // A Villain that enters the city through a card effect still does its Ambush (rulebook p.18).
+      const d = s.def as VillainDef;
+      if (d.ambush) add(g, () => d.ambush!(makeFx(g, null), s));
     }),
     invert: () => { g.inverted = true; note(g, 'Reality inverts: this turn you fight with Recruit and recruit with Attack.'); },
     gainZeroFromKO: () => {
@@ -1292,6 +1309,8 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
     gainCopyRecruitHero: () => pick('Glass of Ysolde', 'Gain a copy of one of your Heroes that has a Recruit icon.',
       yourHeroes(g).filter((c) => hasRecruitIcon(c.def)), true, (c) => { if (c) { const n = inst(c.def); g.discard.push(n); note(g, `You gain a copy of ${c.def.name}.`); } }),
     riposte: () => {
+      if (g.woundsLeft <= 0) { note(g, 'The Wound Deck is empty — no Wound can become a Master Strike.'); return; }
+      g.woundsLeft -= 1;
       g.ko.push(inst(STRIKE));
       g.events.push({ type: 'strike', safe: true });
       note(g, 'A Wound becomes a Master Strike — you are spared, but the Strike now lies face up.');
@@ -1299,7 +1318,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       if (g.mastermind.baseId === 'vane' && g.mastermind.epic) fx.playTopIfStrike();
     },
     discardAscendantOrKO: () => add(g, () => {
-      const opts = g.hand.filter((c) => c.def.kind === 'hero' && c.def.team === 'ascendant');
+      const opts = g.hand.filter((c) => c.def.kind === 'hero' && teamOf(c) === 'ascendant');
       const koIt = () => koOwnPrompt(g, false, undefined, yourHeroes(g).filter((c) => (c.def as HeroDef).faction !== 'basic'), 'KO one of your non-grey Heroes');
       if (!opts.length) { koIt(); return; }
       ask(g, { title: 'Starsteel Blade', detail: 'Discard an Ascendant Hero, or skip to KO one of your non-grey Heroes.', options: opts, optional: true,
@@ -1436,7 +1455,7 @@ export function playCard(g: GameState, uid: number): boolean {
     const tokens = [...def.text.matchAll(/\[(\w+)\](?:\[(\w+)\])?:/g)];
     const power = !blank && tokens.some((m) => {
       const need = m[2] ? 2 : 1;
-      return g.played.filter((p) => p !== c && p.def.kind === 'hero' && (isClass(p, m[1] as Faction) || p.def.team === m[1])).length >= need;
+      return g.played.filter((p) => p !== c && p.def.kind === 'hero' && (isClass(p, m[1] as Faction) || teamOf(p) === m[1])).length >= need;
     });
     g.events.push({ type: 'play', uid: c.uid, power });
     if (!blank && def.play) def.play(makeFx(g, c), c);
@@ -1720,6 +1739,7 @@ export function endTurn(g: GameState): boolean {
       const back: CardInst[] = [];
       for (const c of g.played.splice(0)) {
         c.classAs = undefined;
+        c.teamAs = undefined;
         if (c.gone) { c.gone = false; g.removed.push(c); } else if (c.aside) { c.aside = false; back.push(c); } else g.discard.push(c);
       }
       g.discard.push(...g.hand.splice(0));
