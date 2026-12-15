@@ -156,8 +156,14 @@
             <button id="title-howto" class="act ghost" type="button">How to Play</button>
           </div>
           <div class="opts">
-            <label class="check epic"><input id="opt-epic" type="checkbox" /><span>Epic Mastermind</span></label>
-            <label class="check epic" title="Normal: Mastermind −3 Strength, The Reckoning allows 5 escapes. Rulebook: printed solo rules, unchanged."><input id="opt-rulebook" type="checkbox" /><span>Rulebook difficulty</span></label>
+            <label class="check epic diff" title="Normal: Mastermind −3 Strength, The Reckoning allows 5 escapes. Rulebook: printed solo rules, unchanged. Epic: the stronger Epic Mastermind side."><span>Difficulty</span>
+              <select id="opt-diff">
+                <option value="normal">Normal</option>
+                <option value="rulebook">Rulebook</option>
+                <option value="epic">Epic</option>
+                <option value="epic-rulebook">Epic + Rulebook</option>
+              </select>
+            </label>
           </div>
           <p class="setup-line" id="setup-line"></p>
           <p class="best" id="best-line"></p>

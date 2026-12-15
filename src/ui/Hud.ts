@@ -58,8 +58,12 @@ export class Hud {
     click('btn-end', () => cb.onEnd());
     click('btn-recover', () => cb.onRecover());
     click('prompt-skip', () => { if (this.currentPrompt?.choices?.length) cb.onChoice(null); else cb.onPrompt(null); });
-    const epic = () => $<HTMLInputElement>('opt-epic').checked;
-    const rb = () => $<HTMLInputElement>('opt-rulebook').checked;
+    const diff = $<HTMLSelectElement>('opt-diff');
+    const saved = localStorage.getItem('nv-diff');
+    if (saved && [...diff.options].some((o) => o.value === saved)) diff.value = saved;
+    diff.addEventListener('change', () => localStorage.setItem('nv-diff', diff.value));
+    const epic = () => diff.value.startsWith('epic');
+    const rb = () => diff.value.endsWith('rulebook');
     click('title-play', () => cb.onStart(epic(), null, rb()));
     click('title-random', () => cb.onStart(epic(), this.rollSetup(), rb()));
     click('title-custom', () => this.open('modal-setup'));

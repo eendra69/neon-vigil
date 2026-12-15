@@ -231,6 +231,7 @@ kbd { font-family: var(--head); background: rgba(255, 255, 255, 0.08); border: 1
 .choices .act { min-width: 120px; }
 .opts { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
 .check.epic { justify-content: center; margin-top: 10px; }
+.check.diff select { font: 700 14px var(--body); color: var(--ink, var(--text)); background: transparent; border: 2px solid currentColor; border-radius: 4px; min-height: 36px; padding: 0 6px; pointer-events: auto; cursor: pointer; }
 .setup-line { margin-top: 8px; font-size: 13px; color: var(--muted); text-align: center; min-height: 1em; }
 .setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin: 12px 0; }
 .setup-grid label { display: flex; flex-direction: column; gap: 4px; font-family: var(--head); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
