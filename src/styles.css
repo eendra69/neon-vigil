@@ -376,3 +376,9 @@ html, body { background: var(--bg); color: var(--text); }
 .cfx.still svg, .cfx.still b, .cfx.still em { animation: cfx-fade 0.6s ease-out forwards; }
 @keyframes cfx-fade { 0% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cfx svg, .cfx b, .cfx em, .cfx i, .cfx s { animation: cfx-fade 0.6s ease-out forwards !important; } .cfx s, .cfx i { display: none; } }
+
+/* VP doubles as the Victory Pile button */
+button.vp { font: inherit; color: inherit; background: none; border: 0; padding: 2px 6px; margin: -2px -6px; border-radius: 8px; cursor: pointer; flex-wrap: wrap; justify-content: flex-end; column-gap: 6px; row-gap: 0; }
+button.vp:hover, button.vp:focus-visible { background: rgba(106, 47, 208, 0.1); outline: 2px solid #6a2fd0; outline-offset: 0; }
+button.vp:active { transform: translateY(1px); }
+.vp-count { flex-basis: 100%; text-align: right; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; line-height: 1; }

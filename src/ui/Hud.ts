@@ -86,6 +86,7 @@ export class Hud {
     click('log-close', () => this.close('modal-log'));
     click('btn-deck', () => cb.onDeckList('deck'));
     click('btn-discard', () => cb.onDeckList('discard'));
+    click('btn-victory', () => cb.onDeckList('victory'));
     click('btn-sound', () => {
       this.muted = !this.muted;
       $('btn-sound').classList.toggle('off', this.muted);
@@ -220,6 +221,7 @@ export class Hud {
     set('turn-value', g.turn);
     const vp = totalVP(g);
     if (vp !== this.lastVP) { set('vp-value', vp); this.lastVP = vp; }
+    set('vp-count', `${g.victory.length} card${g.victory.length === 1 ? '' : 's'}`);
     set('deck-value', g.deck.length);
     set('discard-value', g.discard.length);
     if (g.atk !== this.lastAtk) { set('atk-value', g.atk); this.bump('atk-value'); this.lastAtk = g.atk; }
