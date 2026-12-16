@@ -1276,7 +1276,7 @@ export class Game {
   private activate(t: Target): void {
     const g = this.g;
     if (!g || g.phase !== 'main') return;
-    if (g.pending) { this.hud.showPrompt(g.pending, (d) => this.inspectable(d)); return; }
+    if (g.pending) { this.hud.showPrompt(g.pending, (d) => this.inspectable(d), (uid) => this.zoneOf(uid)); return; }
     switch (t.kind) {
       case 'hand': {
         const c = g.hand.find((h) => h.uid === t.uid);
@@ -1412,6 +1412,22 @@ export class Game {
     this.hud.inspect(this.inspectable(def), action ? { label: action, target: t } : null, note);
   }
 
+  /** Where a prompt option lives, so choices drawn from several places say which one. */
+  private zoneOf(uid: number): string | null {
+    const g = this.g;
+    if (!g) return null;
+    const has = (pile: CardInst[]) => pile.some((c) => c.uid === uid);
+    if (has(g.hand)) return 'Hand';
+    if (has(g.discard)) return 'Discard';
+    if (has(g.played)) return 'Played';
+    if (has(g.deck)) return 'Deck';
+    if (g.hq.some((c) => c?.uid === uid)) return 'HQ';
+    if (g.city.some((c) => c?.uid === uid)) return 'City';
+    if (has(g.victory)) return 'Victory';
+    if (has(g.ko)) return 'KO pile';
+    return null;
+  }
+
   private showPile(which: 'deck' | 'discard' | 'escaped' | 'victory' | 'ko' | 'held'): void {
     const g = this.g;
     if (!g) return;
@@ -1491,7 +1507,7 @@ export class Game {
     // show pending prompt after the visual sequence has caught up
     const g = this.g;
     // showPrompt is a no-op for the prompt already shown, and swaps in a new one when a prompt chains into another.
-    if (g?.pending && this.screen === 'play' && (this.time >= this.seqUntil || this.hud.promptOpen())) this.hud.showPrompt(g.pending, (d) => this.inspectable(d));
+    if (g?.pending && this.screen === 'play' && (this.time >= this.seqUntil || this.hud.promptOpen())) this.hud.showPrompt(g.pending, (d) => this.inspectable(d), (uid) => this.zoneOf(uid));
     if (g && !g.pending && this.hud.promptOpen()) this.hud.closePrompt();
 
     for (const v of this.views.values()) {

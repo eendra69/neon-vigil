@@ -316,7 +316,7 @@ export class Hud {
     this.currentPrompt = null;
   }
 
-  showPrompt(p: Prompt, _toInspectable: (d: CardDef) => Inspectable): void {
+  showPrompt(p: Prompt, _toInspectable: (d: CardDef) => Inspectable, zoneOf: (uid: number) => string | null = () => null): void {
     if (this.currentPrompt === p && this.promptOpen()) return;
     this.currentPrompt = p;
     $('prompt-title').textContent = p.title;
@@ -327,7 +327,9 @@ export class Hud {
       const b = document.createElement('button');
       b.type = 'button';
       b.setAttribute('aria-label', o.def.name);
-      b.innerHTML = `<img alt="" src="${cardImageURL(o.def)}" />`;
+      const zone = zoneOf(o.uid);
+      if (zone) b.setAttribute('aria-label', `${o.def.name} — ${zone}`);
+      b.innerHTML = `<img alt="" src="${cardImageURL(o.def)}" />${zone ? `<span class="zone zone-${zone.toLowerCase().replace(/[^a-z]+/g, '-')}">${zone}</span>` : ''}`;
       b.addEventListener('click', () => { this.cb.uiSound(); this.cb.onPrompt(o.uid); });
       grid.appendChild(b);
     }
