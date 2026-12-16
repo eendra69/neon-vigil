@@ -3,7 +3,7 @@
 // usage: npx tsx scripts/rules-audit.ts
 import {
   newGame, debugAddToHand, endTurn, fightVillain, recruitHQ, recruitSidekick, recruitSupport, playCard, recover, canRecover,
-  doSpecial, specialActions, randomSetup, resolvePrompt, resolveChoice, fightMastermind, teamOf, botStep, villainStrength,
+  doSpecial, specialActions, mastermindStrength, unfreeze, randomSetup, resolvePrompt, resolveChoice, fightMastermind, teamOf, botStep, villainStrength,
   type GameState, type CardInst,
 } from '../src/game/rules';
 import { HERO_SETS } from '../src/game/heroes';
@@ -302,6 +302,23 @@ check('Morph takes on the copied Hero\'s cost (Solar Gaze counts costs 5+, ruleb
   playCard(g, morph.uid); settle(g);
   const before = g.atk; playCard(g, gaze.uid); settle(g);
   return g.atk - before === 3 || `Solar Gaze gave +${g.atk - before}, expected +3 (Morph copied a 0-cost card)`;
+});
+
+check('Commander Rime: +3 Attack only while a frozen Hero is in the HQ (thaw or leaving the HQ ends it)', () => {
+  const g = fresh();
+  const base = g.mastermind.strength + (g.settings.mods?.mmStrength ?? 0);
+  if (mastermindStrength(g) !== base) return `no frozen Heroes: ${mastermindStrength(g)}, expected ${base}`;
+  g.frozen[2] = true;
+  if (mastermindStrength(g) !== base + 3) return `one frozen: ${mastermindStrength(g)}, expected ${base + 3}`;
+  g.atk = 5; unfreeze(g, 2); settle(g);
+  if (mastermindStrength(g) !== base) return `after thaw: ${mastermindStrength(g)}, expected ${base}`;
+  // A frozen Hero KO'd from the HQ by an escaping Villain takes the bonus with it.
+  g.frozen[0] = true;
+  const frozenHero = g.hq[0]!;
+  g.city = [mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons')];
+  endAndStart(g, (title) => (title.startsWith('Escape') ? frozenHero.uid : undefined));
+  if (!g.ko.includes(frozenHero)) return 'the frozen Hero was not KO\'d by the escape';
+  return mastermindStrength(g) === base || `after the frozen Hero left the HQ: ${mastermindStrength(g)}, expected ${base}`;
 });
 
 // ── a few hundred bot turns must never break these invariants ────────────────
