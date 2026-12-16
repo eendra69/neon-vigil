@@ -188,19 +188,6 @@ export class AudioSystem {
   startMusic(): void {
     if (!this.ctx || this.musicOn) return;
     this.musicOn = true;
-    // rain bed
-    const c = this.ctx;
-    const s = c.createBufferSource();
-    s.buffer = this.noise;
-    s.loop = true;
-    const f = c.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = 2500;
-    f.Q.value = 0.4;
-    const g = c.createGain();
-    g.gain.value = 0.05;
-    s.connect(f).connect(g).connect(this.musicBus!);
-    s.start();
     const loop = () => {
       if (!this.musicOn || !this.ctx) return;
       const chords = [[110, 164.8, 220, 261.6], [87.3, 130.8, 174.6, 220], [98, 146.8, 196, 246.9], [82.4, 123.5, 164.8, 207.7]];
