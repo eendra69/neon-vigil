@@ -1,5 +1,6 @@
 // 5 double-sided Masterminds (Standard + Epic) with 4 Tactics each, and 9 Schemes.
 // Mechanics mirror the supplied core-set database; names and wording are original.
+import type { GameState } from './rules';
 import { BANK, CLASSES, type ArtSpec, type MastermindDef, type SchemeDef, type SimpleDef } from './cards';
 
 const a = (build: ArtSpec['build'], head: ArtSpec['head'], pose: ArtSpec['pose'], accent: string, seed: number): ArtSpec => ({ build, head, pose, accent, seed, cape: true });
@@ -8,17 +9,19 @@ const T = (id: string, name: string, text: string, seed: number, accent: string,
 
 const fear = (g: { hope: number }) => Math.max(0, -g.hope);
 const hope = (g: { hope: number }) => Math.max(0, g.hope);
+/** The Reckoning's limit: 3 escaped Villains per player (solo Normal uses its tuned limit). Mirrors rules.reckoningLimit. */
+const reckoning = (g: GameState) => (g.players.length === 1 ? g.settings.mods?.reckoningEscapes ?? 3 : 3 * g.players.length);
 
 // ───────────────────────── Mister Rictus — Fear
 const RICTUS_TACTICS = [
   T('t_rx_toxin', 'Laughing Toxin', 'Fight: Inspire Fear twice. Then reveal a card from the top of your deck for each Fear; KO every non-grey Hero revealed and put the rest back.', 501, '#7aff3d',
-    (fx) => { fx.fear(2); fx.then(() => fx.revealTopKONonGrey(fx.fearLevel())); }),
+    (fx) => { fx.fear(2); fx.then(() => fx.others(() => fx.revealTopKONonGrey(fx.fearLevel()))); }),
   T('t_rx_hostage', 'Hostages of Mirth', 'Fight: Inspire Fear three times. Then KO a Bystander from your Victory Pile for each Fear. If you then have no Bystanders in your Victory Pile, gain a Wound.', 502, '#ff6dd0',
-    (fx) => { fx.fear(3); fx.then(() => fx.koVPBystanders(fx.fearLevel(), true)); }),
+    (fx) => { fx.fear(3); fx.then(() => fx.others(() => fx.koVPBystanders(fx.fearLevel(), false))); fx.then(() => fx.each(() => { if (!fx.g.victory.some((c) => c.def.kind === 'bystander')) fx.wound(); })); }),
   T('t_rx_flower', 'Trick Boutonniere', 'Fight: If Fear is 2 or more, KO a non-grey Hero from your discard pile. Otherwise, Inspire Fear. Then KO one of your Heroes.', 503, '#ff3d8b',
-    (fx) => { if (fx.fearLevel() >= 2) fx.koNonGreyFromDiscard(); else fx.fear(1); fx.then(() => fx.koYourHero()); }),
+    (fx) => { if (fx.fearLevel() >= 2) fx.others(() => fx.koNonGreyFromDiscard()); else fx.fear(1); fx.then(() => fx.koYourHero()); }),
   T('t_rx_trapdoor', 'Trapdoor Surprise', 'Fight: If Fear is 2 or more, gain a Wound. Otherwise, set Fear to 3.', 504, '#ffd23d',
-    (fx) => { if (fx.fearLevel() >= 2) fx.wound(); else fx.setTrack(-3); }),
+    (fx) => { if (fx.fearLevel() >= 2) fx.others(() => fx.wound()); else fx.setTrack(-3); }),
 ];
 
 // ───────────────────────── Commander Rime — Frozen HQ
@@ -30,17 +33,17 @@ const RIME_TACTICS = [
   T('t_rm_ledger', 'Iced Ledger', 'Fight: You get +2 Recruit. Freeze two face-up Heroes in the HQ, then randomly mix up all frozen Heroes.', 513, '#6dc0ff',
     (fx) => { fx.rec(2); fx.freeze(2); }),
   T('t_rm_rifle', 'Cryo Rifle', 'Fight: Freeze three face-up Heroes in the HQ, then randomly mix up all frozen Heroes. Reveal a [ranged] Hero or gain a Wound.', 514, '#3db0ff',
-    (fx) => { fx.freeze(3); fx.revealOrWound('ranged'); }),
+    (fx) => { fx.freeze(3); fx.each(() => fx.revealOrWound('ranged')); }),
 ];
 
 // ───────────────────────── Augustus Kane — Hope suppression
 const KANE_TACTICS = [
   T('t_kn_shard', 'Radiant Ore Shard', 'Fight: Reduce Hope. Discard a [strength] or [ranged] Hero, then KO a [strength] or [ranged] Hero from your discard pile.', 521, '#3dff7a',
-    (fx) => { fx.reduceHope(1); fx.discardMatching((c) => fx.isClass(c, 'strength') || fx.isClass(c, 'ranged'), 'a Strength or Ranged Hero'); fx.then(() => fx.koFromDiscardMatching((c) => fx.isClass(c, 'strength') || fx.isClass(c, 'ranged'))); }),
+    (fx) => { fx.reduceHope(1); fx.others(() => { fx.discardMatching((c) => fx.isClass(c, 'strength') || fx.isClass(c, 'ranged'), 'a Strength or Ranged Hero'); fx.then(() => fx.koFromDiscardMatching((c) => fx.isClass(c, 'strength') || fx.isClass(c, 'ranged'))); }); }),
   T('t_kn_smear', 'Smear Campaign', 'Fight: Reduce Hope twice. Return two Bystanders from your Victory Pile to the bottom of the Bystander Deck, or gain a Wound.', 522, '#ff6d6d',
-    (fx) => { fx.reduceHope(2); fx.returnBystandersOrWound(2); }),
+    (fx) => { fx.reduceHope(2); fx.others(() => fx.returnBystandersOrWound(2)); }),
   T('t_kn_takeover', 'Hostile Takeover', 'Fight: Reduce Hope. You get +2 Recruit. Discard a card with a Recruit icon; you get +1 Recruit for each card discarded this way.', 523, '#ffd23d',
-    (fx) => { fx.reduceHope(1); fx.rec(2); fx.takeover(); }),
+    (fx) => { fx.reduceHope(1); fx.rec(2); fx.others(() => fx.takeover()); }),
   T('t_kn_grip', 'Corporate Stranglehold', 'Fight: Reduce Hope three times. Put all Heroes that cost 5 or more from the HQ on the bottom of the Hero Deck, then refill the HQ.', 524, '#b46bff',
     (fx) => { fx.reduceHope(3); fx.hqToBottomWhere((c) => c.def.kind === 'hero' && c.def.cost >= 5); }),
 ];
@@ -48,11 +51,11 @@ const KANE_TACTICS = [
 // ───────────────────────── Hexmother Ysolde — Hexed Swine
 const YSOLDE_TACTICS = [
   T('t_ys_revel', 'Feral Revel', 'Fight: KO three Feral Hexlings from your Victory Pile or gain a Wound.', 531, '#ff8a8a',
-    (fx) => fx.koHexlingsOrWound()),
+    (fx) => fx.others(() => fx.koHexlingsOrWound())),
   T('t_ys_bargain', 'Hag\'s Bargain', 'Fight: Reveal the top 3 cards of the Hero Deck. Gain one of them. Put the rest next to the Mastermind as Hexed Swine.', 532, '#d07aff',
     (fx) => fx.hagsBargain()),
   T('t_ys_beast', 'The Beast Within', 'Fight: Reveal an [instinct] Hero, or put one of your non-grey Heroes next to the Mastermind as Hexed Swine.', 533, '#ffc23d',
-    (fx) => { if (!fx.reveal('instinct')) fx.ownHeroToSwine(); }),
+    (fx) => fx.others(() => { if (!fx.reveal('instinct')) fx.ownHeroToSwine(); })),
   T('t_ys_glass', 'Glass of Ysolde', 'Fight: Gain a copy of one of your Heroes that has a Recruit icon.', 534, '#a0ffd0',
     (fx) => fx.gainCopyRecruitHero()),
 ];
@@ -62,7 +65,7 @@ const VANE_TACTICS = [
   T('t_vn_riposte', 'Riposte', 'Fight: A Wound from the Wound Deck becomes a Master Strike that takes effect immediately. You don\'t discard or gain a Wound from that Strike.', 541, '#ff3d3d',
     (fx) => fx.riposte()),
   T('t_vn_blade', 'Starsteel Blade', 'Fight: KO one of your Heroes. Then discard an [ascendant] Hero or KO one of your non-grey Heroes.', 542, '#c0c8ff',
-    (fx) => { fx.koYourHero(); fx.then(() => fx.discardAscendantOrKO()); }),
+    (fx) => { fx.koYourHero(); fx.then(() => fx.others(() => fx.discardAscendantOrKO())); }),
   T('t_vn_corrupt', 'Turn a Hero', 'Fight: Put a non-grey Hero from your discard pile next to the Mastermind as a Corrupted Bodyguard (Attack = cost +3). You can\'t fight the Mastermind while it is there. Fight: KO it or gain it.', 543, '#ff6d2d',
     (fx) => fx.corruptBodyguard()),
   T('t_vn_lance', 'Arc Lance', 'Fight: Reveal the top 3 cards of your deck. KO each that costs 0. Put the rest back.', 544, '#ffd23d',
@@ -74,11 +77,11 @@ function mm(d: Omit<MastermindDef, 'kind' | 'vp'>): MastermindDef { return { kin
 export const MASTERMINDS: MastermindDef[] = [
   mm({ id: 'rictus', baseId: 'rictus', epic: false, name: 'Mister Rictus', strength: 10, strengthPlus: true, leads: 'low', tactics: RICTUS_TACTICS,
     text: 'Gets +1 Attack for each Fear. Master Strike: Reveal a [covert] Hero, or draw two cards then randomly discard down to 4. Inspire Fear.',
-    art: a('slim', 'mask', 'cast', '#ff3dd0', 551), bonus: (g) => fear(g), strike: (fx) => { if (!fx.reveal('covert')) fx.drawThenRandomDiscardTo4(); fx.then(() => fx.fear(1)); } }),
+    art: a('slim', 'mask', 'cast', '#ff3dd0', 551), bonus: (g) => fear(g), strike: (fx) => { fx.each(() => { if (!fx.reveal('covert')) fx.drawThenRandomDiscardTo4(); }); fx.then(() => fx.fear(1)); } }),
   mm({ id: 'rictus_epic', baseId: 'rictus', epic: true, name: 'Epic Mister Rictus', strength: 12, strengthPlus: true, leads: 'low', tactics: RICTUS_TACTICS,
     text: 'Gets +2 Attack for each Fear. Master Strike: Inspire Fear. Then if Fear is 2 or more, gain a Wound. You may discard a [covert] Hero; if you don\'t, draw two cards then randomly discard down to 4.',
     art: a('slim', 'mask', 'cast', '#ff3dd0', 552), bonus: (g) => 2 * fear(g),
-    strike: (fx) => { fx.fear(1); fx.then(() => { if (fx.fearLevel() >= 2) fx.wound(); }); fx.then(() => fx.discardClassOr('covert', () => fx.drawThenRandomDiscardTo4())); } }),
+    strike: (fx) => { fx.fear(1); fx.then(() => { if (fx.fearLevel() >= 2) fx.each(() => fx.wound()); }); fx.then(() => fx.each(() => fx.discardClassOr('covert', () => fx.drawThenRandomDiscardTo4()))); } }),
 
   mm({ id: 'rime', baseId: 'rime', epic: false, name: 'Commander Rime', strength: 8, strengthPlus: true, leads: 'frost', tactics: RIME_TACTICS,
     text: 'Gets +3 Attack if any Heroes in the HQ are frozen. Master Strike: Turn each Hero in the HQ face down (frozen) and mix them up. Frozen Heroes can\'t be recruited until you pay 1 Attack to unfreeze one, or it leaves the HQ.',
@@ -86,16 +89,16 @@ export const MASTERMINDS: MastermindDef[] = [
   mm({ id: 'rime_epic', baseId: 'rime', epic: true, name: 'Epic Commander Rime', strength: 10, strengthPlus: true, leads: 'frost', tactics: RIME_TACTICS,
     text: 'Gets +4 Attack if any Heroes in the HQ are frozen. Master Strike: If any HQ Heroes are frozen, gain a Wound. Then freeze every HQ Hero and mix them up. Unfreezing costs 2 Attack.',
     art: a('broad', 'visor', 'stand', '#6dd0ff', 562), bonus: (g) => (g.frozen.some(Boolean) ? 4 : 0),
-    strike: (fx) => { if (fx.g.frozen.some(Boolean)) fx.wound(); fx.freezeAll(); } }),
+    strike: (fx) => { if (fx.g.frozen.some(Boolean)) fx.each(() => fx.wound()); fx.freezeAll(); } }),
 
   mm({ id: 'kane', baseId: 'kane', epic: false, name: 'Augustus Kane', strength: 6, strengthPlus: true, leads: 'cabal', tactics: KANE_TACTICS,
     text: 'If there is no Hope (Boardroom): you must also spend 6 Recruit to fight him. Otherwise (War-Rig): he gets +6 Attack. Master Strike: Reduce Hope. If there is no Hope, gain a Wound; otherwise reduce Hope again.',
     art: a('broad', 'crest', 'stand', '#3dff7a', 571), bonus: (g) => (hope(g) > 0 ? 6 : 0), extraRecruit: (g) => (hope(g) > 0 ? 0 : 6),
-    strike: (fx) => { fx.reduceHope(1); if (fx.hopeLevel() === 0) fx.wound(); else fx.reduceHope(1); } }),
+    strike: (fx) => { fx.reduceHope(1); if (fx.hopeLevel() === 0) fx.each(() => fx.wound()); else fx.reduceHope(1); } }),
   mm({ id: 'kane_epic', baseId: 'kane', epic: true, name: 'Epic Augustus Kane', strength: 6, strengthPlus: true, leads: 'cabal', tactics: KANE_TACTICS,
     text: 'If there is no Hope (Boardroom): you must also spend 8 Recruit to fight him. Otherwise (War-Rig): he gets +8 Attack. Master Strike: Reduce Hope twice. If there is no Hope, gain a Wound to the top of your deck.',
     art: a('broad', 'crest', 'stand', '#3dff7a', 572), bonus: (g) => (hope(g) > 0 ? 8 : 0), extraRecruit: (g) => (hope(g) > 0 ? 0 : 8),
-    strike: (fx) => { fx.reduceHope(2); if (fx.hopeLevel() === 0) fx.wound(true); } }),
+    strike: (fx) => { fx.reduceHope(2); if (fx.hopeLevel() === 0) fx.each(() => fx.wound(true)); } }),
 
   mm({ id: 'ysolde', baseId: 'ysolde', epic: false, name: 'Hexmother Ysolde', strength: 9, strengthPlus: true, leads: 'feral', tactics: YSOLDE_TACTICS,
     text: 'Gets +1 Attack for each Hexed Swine she has. Master Strike: The leftmost HQ Hero and the lowest-cost non-grey Hero in your discard pile become Hexed Swine (Attack = cost; Fight: KO it or gain it). Fight them from the top.',
@@ -107,11 +110,11 @@ export const MASTERMINDS: MastermindDef[] = [
   mm({ id: 'vane', baseId: 'vane', epic: false, name: 'Kessler Vane', strength: 7, strengthPlus: true, leads: 'blades', tactics: VANE_TACTICS,
     text: 'Gets +1 Attack for each Master Strike face up anywhere. Master Strike: Discard an [instinct] Hero or gain a Wound.',
     art: a('broad', 'helm', 'lunge', '#ff8a2d', 591), bonus: (g) => g.ko.filter((c) => c.def.kind === 'strike').length,
-    strike: (fx) => fx.discardOrWound((c) => fx.isClass(c, 'instinct'), 'an Instinct Hero') }),
+    strike: (fx) => fx.each(() => fx.discardOrWound((c) => fx.isClass(c, 'instinct'), 'an Instinct Hero')) }),
   mm({ id: 'vane_epic', baseId: 'vane', epic: true, name: 'Epic Kessler Vane', strength: 9, strengthPlus: true, leads: 'blades', tactics: VANE_TACTICS,
     text: 'Gets +2 Attack for each Master Strike face up anywhere. Master Strike: KO one of your [instinct] Heroes or gain a Wound. Reveal the top card of the Villain Deck; if it\'s a Master Strike, play it.',
     art: a('broad', 'helm', 'lunge', '#ff8a2d', 592), bonus: (g) => 2 * g.ko.filter((c) => c.def.kind === 'strike').length,
-    strike: (fx) => { fx.koClassOrWound('instinct'); fx.then(() => fx.playTopIfStrike()); } }),
+    strike: (fx) => { fx.each(() => fx.koClassOrWound('instinct')); fx.then(() => fx.playTopIfStrike()); } }),
 ];
 
 export function mastermind(baseId: string, epic: boolean): MastermindDef {
@@ -138,10 +141,10 @@ export const SCHEMES: SchemeDef[] = [
     text: 'Twist 1: Discard a card. Twists 2–3: Discard a [strength] Hero. Twists 4–5: Discard an [instinct] Hero. Twist 6: Gain 2 Wounds. Twist 7: Evil wins.',
     status: (g) => `Twist ${g.twists} / 7`, danger: (g) => g.twists >= 5,
     twist: (fx, n) => {
-      if (n === 1) fx.discardN(1);
-      else if (n <= 3) fx.discardMatching((c) => fx.isClass(c, 'strength'), 'a Strength Hero');
-      else if (n <= 5) fx.discardMatching((c) => fx.isClass(c, 'instinct'), 'an Instinct Hero');
-      else if (n === 6) { fx.wound(); fx.wound(); }
+      if (n === 1) fx.each(() => fx.discardN(1));
+      else if (n <= 3) fx.each(() => fx.discardMatching((c) => fx.isClass(c, 'strength'), 'a Strength Hero'));
+      else if (n <= 5) fx.each(() => fx.discardMatching((c) => fx.isClass(c, 'instinct'), 'an Instinct Hero'));
+      else if (n === 6) fx.each(() => { fx.wound(); fx.wound(); });
       else fx.evilWins('The water supply is poisoned.');
     } }),
   S({ id: 's_cyclone', name: 'Unleash the Twin Cyclone', twists: 9, art: sa('#6db0ff', 603),
@@ -153,8 +156,8 @@ export const SCHEMES: SchemeDef[] = [
       const g = fx.g;
       if (n >= 9) { fx.evilWins('The twin cyclone levels the city.'); return; }
       const under = !!g.city[g.scheme.tornado];
-      if (n <= 4) { if (under) fx.randomDiscard(1); g.scheme.tornado = Math.min(4, g.scheme.tornado + 1); }
-      else { if (under) fx.wound(); g.scheme.tornado = Math.max(0, g.scheme.tornado - 1); }
+      if (n <= 4) { if (under) fx.each(() => fx.randomDiscard(1)); g.scheme.tornado = Math.min(4, g.scheme.tornado + 1); }
+      else { if (under) fx.each(() => fx.wound()); g.scheme.tornado = Math.max(0, g.scheme.tornado - 1); }
       fx.note(`The Cyclone moves over the ${['Sewers', 'Bank', 'Rooftops', 'Streets', 'Bridge'][g.scheme.tornado]}.`);
     } }),
   S({ id: 's_council', name: 'Corrupt the City Council', twists: 11, art: sa('#ffd27a', 604),
@@ -174,7 +177,7 @@ export const SCHEMES: SchemeDef[] = [
   S({ id: 's_reckoning', name: 'The Reckoning', twists: 8, art: sa('#ff8a3d', 605),
     setupText: '8 Twists. Two extra Villain Groups and 3 Bystanders form the Insurgent deck.', evilText: 'Evil wins when 3 Villains are in the Escape Pile.', requires: { extraGroups: 2, insurgents: true },
     text: 'Twist: Choose Justice (Inspire Hope, then +1 Recruit per Hope) or Revenge (Inspire Fear, then +1 Attack per Fear). Then play 2 cards from the Insurgent deck. Evil wins when 3 Villains are in the Escape Pile.',
-    status: (g) => `Escaped Villains ${g.escaped.filter((c) => c.def.kind === 'villain').length} / ${g.settings.mods?.reckoningEscapes ?? 3} · Insurgents ${g.scheme.insurgents.length}`, danger: (g) => g.escaped.filter((c) => c.def.kind === 'villain').length >= (g.settings.mods?.reckoningEscapes ?? 3) - 1,
+    status: (g) => `Escaped Villains ${g.escaped.filter((c) => c.def.kind === 'villain').length} / ${reckoning(g)} · Insurgents ${g.scheme.insurgents.length}`, danger: (g) => g.escaped.filter((c) => c.def.kind === 'villain').length >= reckoning(g) - 1,
     twist: (fx) => {
       fx.choose('The Reckoning', 'Choose one, then 2 Insurgent cards are played.', [{ id: 'justice', label: 'Justice — Inspire Hope, +Recruit' }, { id: 'revenge', label: 'Revenge — Inspire Fear, +Attack' }],
         (id) => { if (id === 'justice') { fx.hope(1); fx.rec(fx.hopeLevel()); } else { fx.fear(1); fx.atk(fx.fearLevel()); } fx.playInsurgents(2); });

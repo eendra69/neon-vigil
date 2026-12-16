@@ -93,7 +93,7 @@ export const HERO_SETS: HeroSet[] = [
     { id: 'wf_hardlight', name: 'Shape Hardlight', faction: C('strength'), cost: 5, rec: 0, atk: 2, atkPlus: true, count: 3, rarity: 'uncommon',
       text: 'Choose one: Phalanx — You get +1 Attack for each Hope. Field Medic — KO a Wound from your hand or discard pile.', art: art('slim', 'visor', 'fist', '#9affd0', 233),
       play: (fx) => fx.choose('Shape Hardlight', 'Choose one.', [{ id: 'phalanx', label: `Platoon — +${fx.hopeLevel()} Attack` }, { id: 'medic', label: 'Surgery Ward — KO a Wound' }],
-        (id) => { if (id === 'phalanx') fx.atk(fx.hopeLevel()); else fx.koWound(false); }) },
+        (id) => { if (id === 'phalanx') fx.atk(fx.hopeLevel()); else fx.koWoundAny(false); }) },
     { id: 'wf_oath', name: 'Forge Oath', faction: C('ranged'), cost: 8, rec: 0, atk: 4, atkPlus: true, count: 1, rarity: 'rare',
       text: 'Choose one: Brightest Hour — Inspire Hope twice. Darkest Hour — Reduce Hope to 0; you get +2 Attack for each Hope removed this way.', art: art('slim', 'visor', 'cast', '#e0fff0', 234, true),
       play: (fx) => fx.choose('Forge Oath', 'Choose one.', [{ id: 'bright', label: 'In Brightest Day — Inspire Hope ×2' }, { id: 'dark', label: `In Blackest Night — +${fx.hopeLevel() * 2} Attack` }],
@@ -275,7 +275,7 @@ export const HERO_SETS: HeroSet[] = [
       play: (fx) => fx.tomes() },
     { id: 'mr_flip', name: 'Turn the World Around', faction: C('covert'), cost: 7, rec: 3, atk: 3, atkPlus: true, count: 1, rarity: 'rare',
       text: '(Reversing turn order has no effect in solo play.) [occult]: Once this turn, you may spend 7 Recruit to get 7 Attack.', art: art('slim', 'halo', 'cast', '#ffd0f0', 334, true),
-      play: (fx) => { if (fx.power('occult')) fx.enableConvert(); } },
+      play: (fx) => { fx.flipTurnOrder(); if (fx.power('occult')) fx.enableConvert(); } },
   ]),
 ];
 

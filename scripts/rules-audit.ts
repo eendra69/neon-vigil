@@ -4,8 +4,9 @@
 import {
   newGame, debugAddToHand, endTurn, fightVillain, recruitHQ, recruitSidekick, recruitSupport, playCard, recover, canRecover,
   doSpecial, specialActions, mastermindStrength, unfreeze, randomSetup, resolvePrompt, resolveChoice, fightMastermind, teamOf, botStep, villainStrength,
-  type GameState, type CardInst,
+  standings, totalVP, type GameState, type CardInst, type Seat,
 } from '../src/game/rules';
+import { MASTERMINDS } from '../src/game/masterminds';
 import { HERO_SETS } from '../src/game/heroes';
 import { VILLAIN_GROUPS, HENCHMEN_GROUPS } from '../src/game/villains';
 import { STARTERS, STRIKE, TWIST, BYSTANDER, SPECIAL_BYSTANDERS, WOUND, type CardDef } from '../src/game/cards';
@@ -15,6 +16,7 @@ const ALL: CardDef[] = [
   ...[...VILLAIN_GROUPS, ...HENCHMEN_GROUPS].flatMap((g) => g.cards.map((c) => c.def)),
   STRIKE, TWIST, BYSTANDER, WOUND, ...SPECIAL_BYSTANDERS,
 ];
+ALL.push(...MASTERMINDS.flatMap((m) => m.tactics));
 const def = (id: string): CardDef => { const d = ALL.find((c) => c.id === id); if (!d) throw new Error(`no card ${id}`); return d; };
 const mk = (g: GameState, id: string): CardInst => { debugAddToHand(g, def(id)); return g.hand.pop()!; };
 const pawn = STARTERS.find((s) => s.atk > 0)!.id;
@@ -319,6 +321,153 @@ check('Commander Rime: +3 Attack only while a frozen Hero is in the HQ (thaw or 
   endAndStart(g, (title) => (title.startsWith('Escape') ? frozenHero.uid : undefined));
   if (!g.ko.includes(frozenHero)) return 'the frozen Hero was not KO\'d by the escape';
   return mastermindStrength(g) === base || `after the frozen Hero left the HQ: ${mastermindStrength(g)}, expected ${base}`;
+});
+
+
+// ── Multiplayer (2–3 players, competitive VP) ─────────────────────────────────
+const SEATS: Seat[] = [{ name: 'You', ai: false }, { name: 'Rival A', ai: true }, { name: 'Rival B', ai: true }];
+/** Like fresh(), for n players: seat 0's turn, every seat with a known 3-card hand and 10-card deck. */
+function freshMulti(n: number, seed = 7, setup: Record<string, unknown> = {}): GameState {
+  const g = newGame({ seed, hard: false, difficulty: 'rulebook', players: SEATS.slice(0, n), setup: { mastermind: 'rime', scheme: 's_water', heroes: ['paragon', 'nocturne', 'valkyr'], villains: ['frost'], henchmen: 'goons', ...setup } as never });
+  g.pending = null; g.queue.length = 0;
+  g.city = [null, null, null, null, null];
+  for (let i = 0; i < n; i += 1) {
+    g.who = i;
+    g.hand = [mk(g, pawn), mk(g, pawn), mk(g, knight)];
+    g.deck = Array.from({ length: 10 }, () => mk(g, pawn));
+    g.discard = []; g.played = []; g.victory = [];
+  }
+  g.cur = g.who = 0; g.dir = 1;
+  g.ko = []; g.escaped = []; g.frozen = [false, false, false, false, false];
+  g.atk = 0; g.rec = 0; g.hope = 0; g.actedThisTurn = false; g.healed = false;
+  g.villainDeck = Array.from({ length: 6 }, () => mk(g, 'hx_goons'));
+  g.events.length = 0;
+  return g;
+}
+const wounds = (g: GameState, i: number) => [...g.players[i].hand, ...g.players[i].discard, ...g.players[i].deck].filter((c) => c.def.kind === 'wound').length;
+
+check('3 players setup: 3 Villain Groups, 10 Henchmen, 8 Bystanders, 5 Heroes, own 12-card decks, no solo Henchmen in the city (p.5–7)', () => {
+  const g = newGame({ seed: 3, hard: false, difficulty: 'rulebook', players: SEATS });
+  if (g.setup.villains.length !== 3) return `villain groups ${g.setup.villains.length}`;
+  if (g.setup.heroes.length !== 5) return `heroes ${g.setup.heroes.length}`;
+  const vcards = [...g.villainDeck, ...g.city.filter((c): c is CardInst => !!c)];
+  const captured = [...g.city.flatMap((c) => c?.captured ?? []), ...g.mastermindHostages];
+  const hench = vcards.filter((c) => c.def.kind === 'villain' && c.def.henchman).length;
+  const bys = [...vcards, ...captured].filter((c) => c.def.kind === 'bystander').length;
+  if (hench !== 10) return `henchmen ${hench}`;
+  if (bys !== 8) return `bystanders ${bys}`;
+  if (g.city.filter(Boolean).length > 1) return 'solo Henchmen entered the city';
+  for (const p of g.players) if (p.hand.length + p.deck.length !== 12 || p.hand.length !== 6) return `${p.name}: hand ${p.hand.length}, deck ${p.deck.length}`;
+  const g2 = newGame({ seed: 3, hard: false, difficulty: 'rulebook', players: SEATS.slice(0, 2) });
+  const b2 = [...g2.villainDeck, ...g2.city.filter((c): c is CardInst => !!c), ...g2.city.flatMap((c) => c?.captured ?? []), ...g2.mastermindHostages].filter((c) => c.def.kind === 'bystander').length;
+  return (g2.setup.villains.length === 2 && b2 === 2) || `2 players: ${g2.setup.villains.length} groups, ${b2} bystanders`;
+});
+check('A random player goes first; turns pass clockwise and each player draws their own new hand (p.7)', () => {
+  const firsts = new Set<number>();
+  for (let s = 1; s <= 30; s += 1) firsts.add(newGame({ seed: s, hard: false, players: SEATS }).cur);
+  if (firsts.size !== 3) return `first seats seen: ${[...firsts]}`;
+  const g = freshMulti(3);
+  const v0 = g.villainDeck.length;
+  endAndStart(g);
+  if (g.cur !== 1 || g.who !== 1) return `after seat 0: cur ${g.cur}, who ${g.who}`;
+  if (g.players[0].hand.length !== 6) return `seat 0 drew ${g.players[0].hand.length}`;
+  if (g.players[1].hand.length !== 3) return 'seat 1 hand changed before its own turn ended';
+  if (g.villainDeck.length !== v0 - 1) return 'no Villain card at the start of seat 1\'s turn';
+  endAndStart(g); endAndStart(g);
+  return g.cur === 0 || `after a round: cur ${g.cur}`;
+});
+check('Escape with Bystanders: each player discards one card (p.8)', () => {
+  const g = freshMulti(3);
+  const v = mk(g, 'hx_goons'); v.captured.push(mk(g, 'bystander'));
+  g.city = [mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons'), v];
+  const seats: number[] = [];
+  endAndStart(g, (title, gg) => { if (title.startsWith('Hostages')) seats.push(gg.pending!.player!); return undefined; });
+  return seats.join() === '1,2,0' || `discard prompts went to seats ${seats.join()}`;
+});
+check('"Each other player" (Trapdoor Surprise): the rivals gain Wounds, the fighter does not (p.8)', () => {
+  const g = freshMulti(3, 7, { mastermind: 'rictus' });
+  g.tactics = [mk(g, 't_rx_trapdoor')];
+  g.hope = -2; g.atk = 30;
+  fightMastermind(g); settle(g);
+  return (wounds(g, 0) === 0 && wounds(g, 1) === 1 && wounds(g, 2) === 1) || `wounds ${[0, 1, 2].map((i) => wounds(g, i))}`;
+});
+check('"Each player" Ambush (Scorch): every player without a Covert Hero gains a Wound', () => {
+  const g = freshMulti(3);
+  g.villainDeck.push(mk(g, 'fg_scorch'));
+  endAndStart(g);
+  return [0, 1, 2].every((i) => wounds(g, i) === 1) || `wounds ${[0, 1, 2].map((i) => wounds(g, i))}`;
+});
+check('Riposte: the new Master Strike hits every player except the one who fought the Tactic', () => {
+  const g = freshMulti(3, 7, { mastermind: 'vane' });
+  g.tactics = [mk(g, 't_vn_riposte')];
+  g.atk = 30;
+  for (let i = 0; i < 3; i += 1) g.players[i].hand = [mk(g, pawn)];
+  g.who = 0;
+  fightMastermind(g); settle(g, () => null);
+  return (wounds(g, 0) === 0 && wounds(g, 1) === 1 && wounds(g, 2) === 1) || `wounds ${[0, 1, 2].map((i) => wounds(g, i))}`;
+});
+check('Turn the World Around reverses turn order with 3 players, not with 2', () => {
+  const g = freshMulti(3);
+  g.hand.push(mk(g, 'mr_flip'));
+  playCard(g, g.hand[g.hand.length - 1].uid); settle(g);
+  endAndStart(g);
+  if (g.cur !== 2) return `3 players: next seat ${g.cur}`;
+  const g2 = freshMulti(2);
+  g2.hand.push(mk(g2, 'mr_flip'));
+  playCard(g2, g2.hand[g2.hand.length - 1].uid); settle(g2);
+  return g2.dir === 1 || '2 players: direction changed';
+});
+check('Surgery Ward can KO a Wound from a rival\'s discard pile', () => {
+  const g = freshMulti(2);
+  const w = mk(g, 'wound'); g.players[1].discard.push(w);
+  g.hand.push(mk(g, 'wf_hardlight'));
+  playCard(g, g.hand[g.hand.length - 1].uid);
+  settle(g, (title, gg) => (gg.pending?.choices ? 'medic' : w.uid));
+  return g.ko.includes(w) && !g.players[1].discard.includes(w) || 'the rival\'s Wound was not KO\'d';
+});
+check('Relic: one Hero per player, the fighter decides who gains each', () => {
+  const g = freshMulti(3);
+  const r = mk(g, 'mc_relic'); g.city[2] = r; g.atk = 20;
+  fightVillain(g, 2); settle(g, (title, gg) => gg.pending?.choices?.[gg.pending.choices.length - 1]?.id);
+  const got = g.players.map((p) => p.discard.filter((c) => c.def.kind === 'hero' && c.def.faction !== 'basic').length);
+  return got.join() === '1,1,1' || `heroes gained ${got}`;
+});
+check('Last Tactic: victory is assured, the fighter finishes the turn, then the most VP wins (p.13)', () => {
+  const g = freshMulti(3, 7, { mastermind: 'rime' });
+  g.tactics = [mk(g, 't_rm_ledger')]; g.atk = 30;
+  g.players[2].victory.push(mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons'));
+  fightMastermind(g); settle(g);
+  if (g.phase !== 'main' || !g.victoryAssured) return `phase ${g.phase} right after the last Tactic`;
+  g.city[0] = mk(g, 'hx_goons');
+  if (!fightVillain(g, 0)) return 'could not keep fighting after the last Tactic';
+  endAndStart(g);
+  if (g.phase !== 'won') return `phase ${g.phase} at end of turn`;
+  const st = standings(g);
+  return (st[0].seat === 0 && st[0].vp === totalVP(g, 0)) || `standings ${JSON.stringify(st.map((r) => [r.seat, r.vp, r.place]))}`;
+});
+check('Equal VP: fewer Wounds places higher (house tiebreak), still equal = shared place', () => {
+  const g = freshMulti(3);
+  for (let i = 0; i < 3; i += 1) g.players[i].victory.push(mk(g, 'hx_goons'));
+  g.players[1].discard.push(mk(g, 'wound'));
+  const st = standings(g);
+  return (st[2].seat === 1 && st[0].place === 1 && st[1].place === 1 && st[2].place === 3) || JSON.stringify(st.map((r) => [r.seat, r.place]));
+});
+check('Multiplayer: a deck running out is a tie between good and evil, not a loss (p.13)', () => {
+  const g = freshMulti(2);
+  g.villainDeck = [mk(g, 'hx_goons')];
+  endAndStart(g);
+  endAndStart(g);
+  return g.phase === 'tie' || `phase ${g.phase}`;
+});
+check('Final Blow option: after the last Tactic the Mastermind card itself must be fought (p.19)', () => {
+  const g = newGame({ seed: 7, hard: false, difficulty: 'rulebook', players: SEATS.slice(0, 2), finalBlow: true });
+  settle(g, () => null);
+  g.who = g.cur;
+  g.tactics = [mk(g, 't_rm_ledger')]; g.atk = 99; g.healed = false; g.minions = [];
+  fightMastermind(g); settle(g);
+  if (g.victoryAssured) return 'victory assured before the Final Blow';
+  fightMastermind(g); settle(g);
+  return (g.victoryAssured && g.victory.some((c) => c.def.kind === 'mastermind')) || 'the Mastermind card did not reach the Victory Pile';
 });
 
 // ── a few hundred bot turns must never break these invariants ────────────────

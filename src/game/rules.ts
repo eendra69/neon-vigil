@@ -29,7 +29,8 @@ export interface CardInst {
   aside?: boolean;
 }
 
-export type Phase = 'main' | 'won' | 'lost';
+/** 'tie': a deck ran out in a multiplayer game — good and evil tie, and the most VP still wins (rulebook p.13). */
+export type Phase = 'main' | 'won' | 'lost' | 'tie';
 
 export interface Choice { id: string; label: string }
 
@@ -41,9 +42,11 @@ export interface Prompt {
   optional: boolean;
   onPick: (card: CardInst | null) => void;
   onChoice?: (id: string | null) => void;
+  /** Seat that makes this decision (set by ask from g.who). */
+  player?: number;
 }
 
-export type GameEvent =
+export type GameEvent = (
   | { type: 'turn'; turn: number }
   | { type: 'reveal'; uid: number; kind: CardDef['kind'] }
   | { type: 'enter'; uid: number }
@@ -69,7 +72,9 @@ export type GameEvent =
   | { type: 'thaw'; index: number }
   | { type: 'note'; text: string }
   | { type: 'won' }
-  | { type: 'lost'; reason: string };
+  | { type: 'tie' }
+  | { type: 'lost'; reason: string }
+  | { type: 'seat'; player: number }) & { /** Player the event happened to (stamped by emit). */ who?: number };
 
 export interface Setup {
   mastermind: string;
@@ -90,7 +95,39 @@ export interface Mods { mmStrength?: number; strikes?: number; hand?: number; st
  */
 export const NORMAL_MODS: Mods = { mmStrength: -3, reckoningEscapes: 5 };
 
+export type AiStyle = 'hero' | 'balanced' | 'hunter';
+
+/** One seat at the table. Seat 0 is the human on this device. */
+export interface Seat { name: string; ai: boolean; style?: AiStyle }
+
+export interface PlayerStats { defeated: number; recruited: number; rescued: number; koed: number; wounds: number }
+
+/** Everything that belongs to one player rather than to the shared table. */
+export interface PlayerState {
+  id: number;
+  name: string;
+  ai: boolean;
+  style: AiStyle;
+  deck: CardInst[];
+  hand: CardInst[];
+  discard: CardInst[];
+  played: CardInst[];
+  victory: CardInst[];
+  stats: PlayerStats;
+  /** Steel Bulwark used this turn (once per turn, per player). */
+  bulwarkUsed: boolean;
+  /** Extra cards in this player's next hand. */
+  extraDraw: number;
+}
+
+/** Fields of GameState that read and write the piles of g.players[g.who]. */
+export const PLAYER_KEYS = ['deck', 'hand', 'discard', 'played', 'victory', 'stats', 'bulwarkUsed', 'extraDraw'] as const;
+
 export interface Settings {
+  /** Seats in turn order; omitted = one human (solo). Seat 0 is always the human. */
+  players?: Seat[];
+  /** Optional "Final Blow" rule (rulebook p.19): after the last Tactic, the Mastermind card itself must be fought. */
+  finalBlow?: boolean;
   /** Epic Mastermind side. */
   hard: boolean;
   seed: number;
@@ -119,6 +156,19 @@ export interface GameState {
   schemeDef: SchemeDef;
   turn: number;
   phase: Phase;
+  /** All players; seat 0 is the human on this device. */
+  players: PlayerState[];
+  /** Seat whose turn it is. */
+  cur: number;
+  /** Seat that card effects currently act on ("you"): equals cur except while resolving "each player" effects. */
+  who: number;
+  /** Turn order direction: +1 clockwise, −1 after a Mirror Flip. */
+  dir: 1 | -1;
+  /** Seat skipped by "each player" effects (Riposte's Strike spares the fighter); −1 = none. */
+  exempt: number;
+  /** Multiplayer: the last Tactic fell — evil can no longer win; the game ends after this turn (rulebook p.13). */
+  victoryAssured: boolean;
+  // The fields below up to `stats` (and bulwarkUsed / extraDraw) are accessors onto g.players[g.who].
   deck: CardInst[];
   hand: CardInst[];
   discard: CardInst[];
@@ -177,7 +227,7 @@ export interface GameState {
   events: GameEvent[];
   log: string[];
   lossReason: string;
-  stats: { defeated: number; recruited: number; rescued: number; koed: number; wounds: number };
+  stats: PlayerStats;
 }
 
 let uidCounter = 1;
@@ -212,7 +262,7 @@ export function randomSetup(seed: number, epic = false): Setup {
 }
 
 /** Apply Scheme requirements (required hero/group, extra groups, hero count). */
-export function resolveSetup(s: Setup, rng: () => number): Setup {
+export function resolveSetup(s: Setup, rng: () => number, players = 1): Setup {
   const sc = schemeDef(s.scheme);
   const r = sc.requires ?? {};
   const heroes = [...new Set(s.heroes)].slice(0, 5);
@@ -221,7 +271,8 @@ export function resolveSetup(s: Setup, rng: () => number): Setup {
     if (h) heroes.push(h.id); else break;
   }
   if (r.hero && !heroes.includes(r.hero)) heroes[heroes.length - 1] = r.hero;
-  const want = r.heroes ?? 3;
+  // Setup table (rulebook p.6): 3 Heroes solo, 5 with 2–3 players; Biovault uses 4 with exactly 2 players.
+  const want = players === 1 ? r.heroes ?? 3 : players === 2 && s.scheme === 's_biovault' ? 4 : 5;
   const pool = shuffle(HERO_SETS.map((h) => h.id).filter((id) => !heroes.includes(id)), rng);
   while (heroes.length < want && pool.length) heroes.push(pool.pop()!);
   while (heroes.length > want) heroes.splice(heroes.findIndex((h) => h !== r.hero), 1);
@@ -231,7 +282,10 @@ export function resolveSetup(s: Setup, rng: () => number): Setup {
   const villains = [s.villains[0] ?? VILLAIN_GROUPS[0].id];
   if (VILLAIN_GROUPS.some((v) => v.id === leads)) villains[0] = leads;
   if (r.group && villains[0] !== r.group) villains[0] = r.group;
+  // One Villain Group per player (rulebook p.6), then any extra groups the Scheme asks for.
+  for (const v of s.villains.slice(1)) if (villains.length < players && !villains.includes(v) && VILLAIN_GROUPS.some((x) => x.id === v)) villains.push(v);
   const vpool = shuffle(VILLAIN_GROUPS.map((v) => v.id).filter((id) => !villains.includes(id)), rng);
+  while (villains.length < players) villains.push(vpool.pop()!);
   for (let i = 0; i < (r.extraGroups ?? 0); i += 1) villains.push(vpool.pop()!);
   return { ...s, heroes, villains, henchmen };
 }
@@ -239,13 +293,20 @@ export function resolveSetup(s: Setup, rng: () => number): Setup {
 export function newGame(input: Settings): GameState {
   const settings: Settings = { ...input, mods: input.mods ?? (input.difficulty === 'rulebook' ? {} : NORMAL_MODS) };
   const rng = createSeededRandom(settings.seed);
-  const setup = resolveSetup({ ...FIRST_GAME, ...settings.setup, epic: settings.setup?.epic ?? settings.hard } as Setup, rng);
+  const seats: Seat[] = settings.players?.length ? settings.players.slice(0, 5) : [{ name: 'You', ai: false }];
+  const n = seats.length;
+  const setup = resolveSetup({ ...FIRST_GAME, ...settings.setup, epic: settings.setup?.epic ?? settings.hard } as Setup, rng, n);
   const mm = mastermindDef(setup.mastermind, setup.epic);
   const sc = schemeDef(setup.scheme);
 
-  const deck: CardInst[] = [];
-  for (const s of STARTERS) for (let i = 0; i < s.count; i += 1) deck.push(inst(s));
-  shuffle(deck, rng);
+  // Each player gets their own 12-card starting deck (rulebook p.5).
+  const players: PlayerState[] = seats.map((seat, id) => {
+    const deck: CardInst[] = [];
+    for (const s of STARTERS) for (let i = 0; i < s.count; i += 1) deck.push(inst(s));
+    shuffle(deck, rng);
+    return { id, name: seat.name, ai: seat.ai, style: seat.style ?? 'balanced', deck, hand: [], discard: [], played: [], victory: [],
+      stats: { defeated: 0, recruited: 0, rescued: 0, koed: 0, wounds: 0 }, bulwarkUsed: false, extraDraw: 0 };
+  });
 
   const heroDeck: CardInst[] = [];
   for (const id of setup.heroes) for (const c of heroSet(id).cards) if (c.rarity !== 'transformed') for (let i = 0; i < c.count; i += 1) heroDeck.push(inst(c));
@@ -258,8 +319,9 @@ export function newGame(input: Settings): GameState {
 
   const schemeState: SchemeState = { counter: 0, tornado: 0, insurgents: [], aside: null, blockMM: false, captured: 0 };
   const villainDeck: CardInst[] = [];
-  const insurgentGroups = sc.requires?.insurgents ? setup.villains.slice(1) : [];
-  const mainGroups = sc.requires?.insurgents ? setup.villains.slice(0, 1) : setup.villains;
+  const insurgentCount = sc.requires?.insurgents ? sc.requires.extraGroups ?? 2 : 0;
+  const mainGroups = setup.villains.slice(0, setup.villains.length - insurgentCount);
+  const insurgentGroups = setup.villains.slice(setup.villains.length - insurgentCount);
   for (const gid of mainGroups) {
     for (const { def, count } of villainGroup(gid).cards) {
       for (let i = 0; i < count; i += 1) {
@@ -272,10 +334,10 @@ export function newGame(input: Settings): GameState {
   for (const gid of insurgentGroups) for (const { def, count } of villainGroup(gid).cards) for (let i = 0; i < count; i += 1) schemeState.insurgents.push(inst(def));
   if (sc.requires?.insurgents) for (let i = 0; i < 3; i += 1) { const b = bystanderDeck.pop(); if (b) schemeState.insurgents.push(b); }
   shuffle(schemeState.insurgents, rng);
+  // Setup table (rulebook p.6): solo uses 2 Henchmen in the deck (+2 entering on turn 1); 2+ players use all 10.
   const hench = villainGroup(setup.henchmen).cards[0].def;
-  for (let i = 0; i < 2; i += 1) villainDeck.push(inst(hench));
-  const by = bystanderDeck.pop();
-  if (by) villainDeck.push(by);
+  for (let i = 0; i < (n === 1 ? 2 : 10); i += 1) villainDeck.push(inst(hench));
+  for (let i = 0; i < [1, 2, 8, 8, 16][n - 1]; i += 1) { const by = bystanderDeck.pop(); if (by) villainDeck.push(by); }
   const mods = settings.mods ?? {};
   for (let i = 0; i < 5 + (mods.strikes ?? 0); i += 1) villainDeck.push(inst(STRIKE));
   for (let i = 0; i < sc.twists + (mods.twists ?? 0); i += 1) villainDeck.push(inst(TWIST));
@@ -283,29 +345,53 @@ export function newGame(input: Settings): GameState {
 
   const tactics = shuffle(mm.tactics.map((t) => inst(t)), rng).slice(0, 4 - (settings.mods?.startTactics ?? 0));
 
-  const g: GameState = {
+  const g = {
     settings, setup, rng, mastermind: mm, scheme: schemeState, schemeDef: sc, turn: 0, phase: 'main',
-    deck, hand: [], discard: [], played: [], victory: [], ko: [], removed: [],
+    players, cur: 0, who: 0, dir: 1, exempt: -1, victoryAssured: false, ko: [], removed: [],
     hq: [null, null, null, null, null], frozen: [false, false, false, false, false], city: [null, null, null, null, null],
     escaped: [], villainDeck, heroDeck, bystanderDeck, tactics, minions: [], mastermindHostages: [],
     supportLeft: SUPPORT.count, sidekickLeft: SIDEKICK.count, woundsLeft: 30,
     atk: 0, rec: 0, seaAtk: 0, hope: 0, twists: 0, twistTotal: sc.twists, maxTwists: sc.twists,
     escapedBystanders: 0, koBystanders: 0, laborDue: 0,
     actedThisTurn: false, healed: false, sidekickUsed: false, fightCrimeUsed: false, inverted: false, blankNext: false, recruitTop: false,
-    bulwarkUsed: false, soloTuckDone: false, lair: false, convert: false, hookDraw: 0, hookRec: 0, drawnThisTurn: 0, extraDraw: 0,
+    soloTuckDone: false, lair: false, convert: false, hookDraw: 0, hookRec: 0, drawnThisTurn: 0,
     koThisTurn: [], extraTurnTaken: false, extraTurnPending: false, endAfterTurn: '',
     pending: null, queue: [], scopes: [], events: [], log: [], lossReason: '',
-    stats: { defeated: 0, recruited: 0, rescued: 0, koed: 0, wounds: 0 },
-  };
+  } as unknown as GameState;
+  bindPlayerFields(g);
   if (sc.id === 's_trials') g.scheme.counter = 1; // a Wound starts as the first Trial
   for (let i = 0; i < 5; i += 1) refillHQ(g, i, false);
-  drawCards(g, 6 + (settings.mods?.hand ?? 0), false);
+  for (let i = 0; i < n; i += 1) { g.who = i; drawCards(g, 6 + (settings.mods?.hand ?? 0), false); }
+  // A random player goes first (rulebook p.7).
+  g.cur = g.who = n === 1 ? 0 : Math.floor(rng() * n);
   g.drawnThisTurn = 0;
   // Solo: 2 more Henchmen enter the city one at a time at the start of the first turn (with Ambush).
-  startTurn(g, false, [inst(hench), inst(hench)]);
+  startTurn(g, false, n === 1 ? [inst(hench), inst(hench)] : []);
   run(g);
   return g;
 }
+
+/** Route the per-player fields of GameState (hand, deck, …) to g.players[g.who]. */
+function bindPlayerFields(g: GameState): void {
+  for (const k of PLAYER_KEYS) {
+    Object.defineProperty(g, k, {
+      get: () => g.players[g.who][k],
+      set: (v) => { (g.players[g.who] as unknown as Record<string, unknown>)[k] = v; },
+      enumerable: true, configurable: true,
+    });
+  }
+}
+
+export const isSolo = (g: GameState): boolean => g.players.length === 1;
+
+/** Seats in turn order starting with `from` (default: the current player). */
+export function turnOrder(g: GameState, from = g.cur): number[] {
+  const n = g.players.length;
+  return Array.from({ length: n }, (_, k) => (((from + k * g.dir) % n) + n) % n);
+}
+
+/** The player a seat's VP and piles belong to. */
+export function seat(g: GameState, i: number): PlayerState { return g.players[i]; }
 
 // ---------------------------------------------------------------- queue / prompts
 
@@ -335,7 +421,36 @@ export function run(g: GameState): void {
 
 function ask(g: GameState, p: Prompt): void {
   if (p.options.length === 0 && !(p.choices && p.choices.length)) { if (p.choices) p.onChoice?.(null); else p.onPick(null); return; }
+  p.player ??= g.who;
   g.pending = p;
+}
+
+function emit(g: GameState, e: GameEvent): void {
+  g.events.push({ ...e, who: g.who });
+}
+
+/**
+ * Run `fn` once for each listed seat, with g.who (and so g.hand, g.discard…) pointing at that seat.
+ * Solo runs `fn` straight away, so the one-player game is unchanged.
+ */
+function forPlayers(g: GameState, seats: number[], fn: () => void): void {
+  if (isSolo(g)) { fn(); return; }
+  const back = g.who;
+  for (const i of seats) { add(g, () => { g.who = i; }); add(g, fn); }
+  add(g, () => { g.who = back; });
+}
+
+/** "Each player": every seat, starting with the current player (rulebook p.8). */
+function eachPlayer(g: GameState, fn: () => void): void { forPlayers(g, turnOrder(g).filter((i) => i !== g.exempt), fn); }
+
+/** "Each other player": in solo it happens to you (rulebook p.20). */
+function eachOtherPlayer(g: GameState, fn: () => void): void { forPlayers(g, isSolo(g) ? [0] : turnOrder(g).slice(1).filter((i) => i !== g.exempt), fn); }
+
+/** Run something synchronously as another seat (no prompts inside). */
+function asSeat<T>(g: GameState, i: number, fn: () => T): T {
+  const back = g.who;
+  g.who = i;
+  try { return fn(); } finally { g.who = back; }
 }
 
 function log(g: GameState, msg: string): void {
@@ -345,7 +460,7 @@ function log(g: GameState, msg: string): void {
 
 function note(g: GameState, msg: string): void {
   log(g, msg);
-  g.events.push({ type: 'note', text: msg });
+  emit(g, { type: 'note', text: msg });
 }
 
 // ---------------------------------------------------------------- core helpers
@@ -354,28 +469,28 @@ function ensureDeck(g: GameState): boolean {
   if (g.deck.length) return true;
   if (!g.discard.length) return false;
   g.deck = shuffle(g.discard.splice(0), g.rng);
-  g.events.push({ type: 'shuffle' });
+  emit(g, { type: 'shuffle' });
   return true;
 }
 
-function drawCards(g: GameState, n: number, emit = true): void {
+function drawCards(g: GameState, n: number, show = true): void {
   let drawn = 0;
   for (let i = 0; i < n; i += 1) {
     if (!ensureDeck(g)) break;
     g.hand.push(g.deck.pop()!);
     drawn += 1;
   }
-  g.drawnThisTurn += drawn;
-  if (emit && drawn) g.events.push({ type: 'draw', count: drawn });
+  if (g.who === g.cur) g.drawnThisTurn += drawn;
+  if (show && drawn) emit(g, { type: 'draw', count: drawn });
 }
 
-function refillHQ(g: GameState, i: number, emit = true): void {
+function refillHQ(g: GameState, i: number, show = true): void {
   if (g.hq[i]) return;
   g.frozen[i] = false;
   const c = g.heroDeck.pop() ?? null;
   g.hq[i] = c;
   if (!g.heroDeck.length && g.schemeDef.id !== 's_biovault') g.endAfterTurn ||= 'hero';
-  if (c && emit) log(g, `${c.def.name} arrives at HQ.`);
+  if (c && show) log(g, `${c.def.name} arrives at HQ.`);
 }
 
 function takeFromHQ(g: GameState, i: number): CardInst | null {
@@ -398,31 +513,48 @@ function gainWound(g: GameState, toTop = false): void {
   const w = inst(WOUND);
   if (toTop) g.deck.push(w); else g.discard.push(w);
   g.stats.wounds += 1;
-  g.events.push({ type: 'wound', uid: w.uid });
+  emit(g, { type: 'wound', uid: w.uid });
   log(g, 'You gain a Wound.');
 }
 
 function lose(g: GameState, reason: string): void {
   if (g.phase !== 'main') return;
+  // Once the last Tactic has fallen, victory is assured (rulebook p.13).
+  if (g.victoryAssured) return;
   g.phase = 'lost';
   g.lossReason = reason;
   g.pending = null;
-  g.events.push({ type: 'lost', reason });
+  emit(g, { type: 'lost', reason });
   log(g, `DEFEAT — ${reason}`);
+}
+
+/** Multiplayer: a deck ran out — good and evil tie; the most VP still wins (rulebook p.13). */
+function tie(g: GameState, reason: string): void {
+  if (g.phase !== 'main') return;
+  g.phase = 'tie';
+  g.lossReason = reason;
+  g.pending = null;
+  emit(g, { type: 'tie' });
+  log(g, `TIE — ${reason}`);
+}
+
+/** The Reckoning: 3 escaped Villains per player (solo Normal uses its own tuned limit). */
+export function reckoningLimit(g: GameState): number {
+  return isSolo(g) ? g.settings.mods?.reckoningEscapes ?? 3 : 3 * g.players.length;
 }
 
 function win(g: GameState): void {
   if (g.phase !== 'main') return;
   g.phase = 'won';
   g.pending = null;
-  g.events.push({ type: 'won' });
+  emit(g, { type: 'won' });
   log(g, `VICTORY — ${g.mastermind.name} falls!`);
 }
 
 function checkEvil(g: GameState): void {
   if (g.phase !== 'main') return;
   const id = g.schemeDef.id;
-  if (id === 's_reckoning' && g.escaped.filter((c) => c.def.kind === 'villain').length >= (g.settings.mods?.reckoningEscapes ?? 3)) lose(g, 'Too many Villains escaped — the Reckoning is complete.');
+  if (id === 's_reckoning' && g.escaped.filter((c) => c.def.kind === 'villain').length >= reckoningLimit(g)) lose(g, 'Too many Villains escaped — the Reckoning is complete.');
   else if (id === 's_trials' && g.escapedBystanders >= 4) lose(g, 'Four citizens were lost — the Trials of Paragon have failed.');
   else if (id === 's_isle' && g.bystanderDeck.length === 0) lose(g, 'Every Shieldmaiden has fallen — the Isle of Shields is conquered.');
   else if (id === 's_biovault' && g.heroDeck.length === 0) lose(g, 'The Hero Deck ran out — the Biovault plague spreads.');
@@ -482,7 +614,7 @@ export function fearLevel(g: GameState): number { return Math.max(0, -g.hope); }
 
 function setHope(g: GameState, v: number): void {
   g.hope = Math.max(-3, Math.min(3, v));
-  g.events.push({ type: 'hope', value: g.hope });
+  emit(g, { type: 'hope', value: g.hope });
 }
 
 function inspireHope(g: GameState, n: number, overflow = true): void {
@@ -490,7 +622,7 @@ function inspireHope(g: GameState, n: number, overflow = true): void {
     if (g.hope >= 3) {
       if (!overflow) return;
       note(g, 'Hope overflows — draw a card.');
-      drawCards(g, 1);
+      asSeat(g, g.cur, () => drawCards(g, 1));
       setHope(g, 2);
     } else setHope(g, g.hope + 1);
   }
@@ -501,7 +633,8 @@ function inspireFear(g: GameState, n: number, overflow = true): void {
     if (g.hope <= -3) {
       if (!overflow) return;
       note(g, 'Fear overflows — discard a card.');
-      add(g, () => forcedDiscard(g, () => true, 'Fear overflows — discard a card'));
+      if (g.who === g.cur) add(g, () => forcedDiscard(g, () => true, 'Fear overflows — discard a card'));
+      else forPlayers(g, [g.cur], () => forcedDiscard(g, () => true, 'Fear overflows — discard a card'));
       setHope(g, -2);
     } else setHope(g, g.hope - 1);
   }
@@ -527,21 +660,24 @@ function toKOPile(g: GameState, c: CardInst): void {
 }
 
 function koCard(g: GameState, c: CardInst): void {
-  for (const pile of [g.hand, g.discard, g.played, g.deck, g.victory]) {
-    const i = pile.indexOf(c);
-    if (i >= 0) { pile.splice(i, 1); break; }
+  const owners = [g.players[g.who], ...g.players.filter((p) => p.id !== g.who)];
+  search: for (const p of owners) {
+    for (const pile of [p.hand, p.discard, p.played, p.deck, p.victory]) {
+      const i = pile.indexOf(c);
+      if (i >= 0) { pile.splice(i, 1); break search; }
+    }
   }
   g.ko.push(c);
   g.stats.koed += 1;
   if (c.def.kind === 'hero') g.koThisTurn.push(c);
-  g.events.push({ type: 'ko', uid: c.uid });
+  emit(g, { type: 'ko', uid: c.uid });
   log(g, `KO'd ${c.def.name}.`);
 }
 
 function rescueCard(g: GameState, b: CardInst): void {
   g.victory.push(b);
   g.stats.rescued += 1;
-  g.events.push({ type: 'rescue', uid: b.uid });
+  emit(g, { type: 'rescue', uid: b.uid });
   const d = b.def as SimpleDef;
   if (d.rescue) add(g, () => d.rescue!(makeFx(g, null)));
 }
@@ -561,7 +697,7 @@ function captureBystander(g: GameState, by: CardInst | null, card?: CardInst): v
   const b = card ?? g.bystanderDeck.pop() ?? null;
   if (!b) return;
   if (by) by.captured.push(b); else g.mastermindHostages.push(b);
-  g.events.push({ type: 'capture', uid: b.uid, by: by ? by.uid : null });
+  emit(g, { type: 'capture', uid: b.uid, by: by ? by.uid : null });
   log(g, by ? `${by.def.name} takes a Bystander hostage.` : `${g.mastermind.name} takes a Bystander hostage.`);
 }
 
@@ -602,12 +738,12 @@ function enterCity(g: GameState, v: CardInst): void {
     for (let i = empty; i < BRIDGE; i += 1) g.city[i] = g.city[i + 1];
     g.city[BRIDGE] = v;
   }
-  g.events.push({ type: 'enter', uid: v.uid });
+  emit(g, { type: 'enter', uid: v.uid });
 }
 
 function escape(g: GameState, v: CardInst): void {
   g.escaped.push(v);
-  g.events.push({ type: 'escape', uid: v.uid });
+  emit(g, { type: 'escape', uid: v.uid });
   log(g, `${v.def.name} escapes the city!`);
   const bys = v.captured.filter((c) => c.def.kind === 'bystander');
   const heroes = v.captured.filter((c) => c.def.kind === 'hero');
@@ -624,42 +760,44 @@ function escape(g: GameState, v: CardInst): void {
         const idx = g.hq.indexOf(c);
         takeFromHQ(g, idx);
         toKOPile(g, c);
-        g.events.push({ type: 'hqKO', uid: c.uid, hqIndex: idx });
+        emit(g, { type: 'hqKO', uid: c.uid, hqIndex: idx });
         refillHQ(g, idx);
       } });
   });
-  add(g, () => { if (bys.length && g.hand.length) forcedDiscard(g, () => true, 'Hostages lost — discard a card'); });
+  add(g, () => { if (bys.length) eachPlayer(g, () => { if (g.hand.length) forcedDiscard(g, () => true, 'Hostages lost — discard a card'); }); });
   add(g, () => { if (v.def.kind === 'villain' && v.def.escape) v.def.escape(makeFx(g, null), v); });
 }
 
 function doStrike(g: GameState, c: CardInst): void {
-  const gaunt = [...g.hand, ...g.played].find((h) => h.def.id === 'vk_gauntlets');
+  // Any player may reveal the Gauntlets when a Master Strike would occur — in turn order from the current player.
+  const holder = turnOrder(g).find((i) => [...g.players[i].hand, ...g.players[i].played].some((h) => h.def.id === 'vk_gauntlets'));
+  const gaunt = holder === undefined ? undefined : [...g.players[holder].hand, ...g.players[holder].played].find((h) => h.def.id === 'vk_gauntlets');
   const resolve = () => {
     g.ko.push(c);
-    g.events.push({ type: 'strike', safe: false });
+    emit(g, { type: 'strike', safe: false });
     log(g, `Master Strike! ${g.mastermind.name} strikes.`);
     add(g, () => g.mastermind.strike(makeFx(g, null)));
   };
   if (!gaunt) { resolve(); return; }
-  ask(g, { title: 'Gauntlets of Triumph', detail: 'A Master Strike is coming. Reveal the Gauntlets to KO it instead?', options: [], choices: [{ id: 'yes', label: 'Reveal — KO the Strike' }], optional: true,
+  ask(g, { player: holder, title: 'Gauntlets of Triumph', detail: 'A Master Strike is coming. Reveal the Gauntlets to KO it instead?', options: [], choices: [{ id: 'yes', label: 'Reveal — KO the Strike' }], optional: true,
     onPick: () => {}, onChoice: (id) => {
       if (id !== 'yes') { resolve(); return; }
       g.ko.push(c);
-      g.events.push({ type: 'strike', safe: true });
-      note(g, 'The Gauntlets shatter the Master Strike.');
-      add(g, () => koOwnPrompt(g, true));
+      emit(g, { type: 'strike', safe: true });
+      note(g, `${isSolo(g) ? 'The' : `${g.players[holder!].name}'s`} Gauntlets shatter the Master Strike.`);
+      if (holder === g.who) add(g, () => koOwnPrompt(g, true)); else forPlayers(g, [holder!], () => koOwnPrompt(g, true));
     } });
 }
 
 function doTwist(g: GameState, c: CardInst): void {
   g.ko.push(c);
   g.twists += 1;
-  g.events.push({ type: 'twist', n: g.twists });
+  emit(g, { type: 'twist', n: g.twists });
   log(g, `Scheme Twist ${g.twists}: ${g.schemeDef.name}.`);
   add(g, () => g.schemeDef.twist(makeFx(g, null), g.twists, c));
   // Solo extra Twist effect: once per turn, tuck an HQ Hero (cost ≤ 6) under the Hero Deck.
   add(g, () => {
-    if (g.soloTuckDone || g.phase !== 'main') return;
+    if (!isSolo(g) || g.soloTuckDone || g.phase !== 'main') return;
     g.soloTuckDone = true;
     const opts = g.hq.filter((h): h is CardInst => !!h && cardCost(h.def) <= 6);
     ask(g, { title: 'Solo Twist — reshape the HQ', detail: 'Put a Hero from the HQ that costs 6 or less on the bottom of the Hero Deck.', options: opts, optional: false,
@@ -672,7 +810,7 @@ function playVillainCard(g: GameState, source?: CardInst[]): void {
   const c = pile.pop();
   if (!source && g.villainDeck.length === 0) g.endAfterTurn ||= 'villain';
   if (!c) return;
-  g.events.push({ type: 'reveal', uid: c.uid, kind: c.def.kind });
+  emit(g, { type: 'reveal', uid: c.uid, kind: c.def.kind });
   switch (c.def.kind) {
     case 'villain': {
       log(g, `${c.def.name} invades the ${c.def.entersAtBridge ? 'Bridge' : 'Sewers'}.`);
@@ -696,12 +834,12 @@ function startTurn(g: GameState, skipVillain = false, preEnter: CardInst[] = [])
   g.turn += 1;
   g.atk = 0; g.rec = 0; g.seaAtk = 0;
   g.actedThisTurn = false; g.healed = false; g.sidekickUsed = false; g.fightCrimeUsed = false; g.inverted = false; g.blankNext = false;
-  g.recruitTop = false; g.bulwarkUsed = false; g.soloTuckDone = false; g.lair = false; g.convert = false;
+  g.recruitTop = false; for (const p of g.players) p.bulwarkUsed = false; g.soloTuckDone = false; g.lair = false; g.convert = false;
   g.hookDraw = 0; g.hookRec = 0; g.drawnThisTurn = 0; g.koThisTurn = [];
-  g.events.push({ type: 'turn', turn: g.turn });
+  emit(g, { type: 'turn', turn: g.turn });
   for (const h of preEnter) {
     add(g, () => {
-      g.events.push({ type: 'reveal', uid: h.uid, kind: 'villain' });
+      emit(g, { type: 'reveal', uid: h.uid, kind: 'villain' });
       enterCity(g, h);
       const d = h.def as VillainDef;
       if (d.ambush) add(g, () => d.ambush!(makeFx(g, null), h));
@@ -756,7 +894,7 @@ function moveTopHero(g: GameState): void {
 }
 
 function makeMinion(g: GameState, c: CardInst, kind: 'swine' | 'bodyguard'): void {
-  for (const pile of [g.hand, g.discard, g.played, g.deck]) { const i = pile.indexOf(c); if (i >= 0) pile.splice(i, 1); }
+  for (const p of g.players) for (const pile of [p.hand, p.discard, p.played, p.deck]) { const i = pile.indexOf(c); if (i >= 0) pile.splice(i, 1); }
   c.minion = kind;
   g.minions.push(c);
   log(g, `${c.def.name} becomes a ${kind === 'swine' ? 'Hexed Swine' : 'Corrupted Bodyguard'}.`);
@@ -768,7 +906,7 @@ function mixFrozen(g: GameState): void {
   const idx = g.hq.map((c, i) => (c && g.frozen[i] ? i : -1)).filter((i) => i >= 0);
   const cards = shuffle(idx.map((i) => g.hq[i]!), g.rng);
   idx.forEach((i, k) => { g.hq[i] = cards[k]; });
-  g.events.push({ type: 'freeze', slots: frozenSlots(g) });
+  emit(g, { type: 'freeze', slots: frozenSlots(g) });
 }
 
 // ---------------------------------------------------------------- effect context
@@ -801,6 +939,13 @@ export interface Fx {
   cityEmpty(i: number): boolean;
   vpGroupMax(): number;
   henchmenInVP(): number;
+  // multiplayer targeting
+  /** "Each player": runs once per player with "you" = that player (solo: just you). */
+  each(fn: () => void): void;
+  /** "Each other player": runs for every player but the current one (solo: you, rulebook p.20). */
+  others(fn: () => void): void;
+  /** Number of players at the table. */
+  players(): number;
   // prompts
   choose(title: string, detail: string, choices: Choice[], cb: (id: string | null) => void, optional?: boolean): void;
   confirm(title: string, detail: string, yes: () => void): void;
@@ -810,6 +955,10 @@ export interface Fx {
   koOwn(optional: boolean, cb?: (c: CardInst | null) => void): void;
   koSelf(self: CardInst): void;
   koWound(optional: boolean): void;
+  /** KO a Wound from your hand or from any player's discard pile. */
+  koWoundAny(optional: boolean): void;
+  relic(): void;
+  flipTurnOrder(): void;
   koFromDiscard(optional: boolean): void;
   koYourHero(): void;
   extraNextHand(n: number): void;
@@ -868,6 +1017,7 @@ export interface Fx {
   gainZeroFromKO(): void;
   blankNext(): void;
   gormAmbush(self: CardInst): void;
+  gormTake(self: CardInst): void;
   hqAllToBottom(): void;
   hqChooseToBottom(): void;
   hqToBottomWhere(pred: (c: CardInst) => boolean): void;
@@ -918,6 +1068,9 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
 
   const fx: Fx = {
     g,
+    each: (fn) => eachPlayer(g, fn),
+    others: (fn) => eachOtherPlayer(g, fn),
+    players: () => g.players.length,
     atk: (n) => { g.atk += n; },
     rec: (n) => { g.rec += n; },
     seaAtk: (n) => { g.seaAtk += n; },
@@ -957,19 +1110,43 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       if (g.played.includes(s)) s.gone = true;
       else { for (const pile of [g.hand, g.discard]) { const i = pile.indexOf(s); if (i >= 0) pile.splice(i, 1); } g.removed.push(s); }
       g.hand.push(n);
-      g.events.push({ type: 'transform', uid: s.uid, into: n.uid });
+      emit(g, { type: 'transform', uid: s.uid, into: n.uid });
       note(g, `${d.name} transforms into ${into.name}!`);
     },
     koOwn: (optional, cb) => add(g, () => koOwnPrompt(g, optional, cb)),
     koSelf: (s) => { const i = g.played.indexOf(s); if (i >= 0) koCard(g, s); },
     koWound: (optional) => add(g, () => koOwnPrompt(g, optional, undefined, [...g.hand, ...g.discard].filter((c) => c.def.kind === 'wound'), 'KO a Wound')),
+    koWoundAny: (optional) => add(g, () => koOwnPrompt(g, optional, undefined,
+      [...g.hand, ...turnOrder(g, g.who).flatMap((i) => g.players[i].discard)].filter((c) => c.def.kind === 'wound'), 'KO a Wound')),
+    relic: () => {
+      // Set aside one Hero per player; one at a time, the fighter chooses who gains each (rulebook card text).
+      const cards = g.heroDeck.splice(-g.players.length).reverse();
+      if (!g.heroDeck.length && g.schemeDef.id !== 's_biovault') g.endAfterTurn ||= 'hero';
+      const left = new Set(turnOrder(g));
+      const loop = () => add(g, () => {
+        const c = cards.shift();
+        if (!c) return;
+        note(g, `Relic reveals ${c.def.name}.`);
+        const seats = [...left];
+        const give = (i: number) => { left.delete(i); g.players[i].discard.push(c); note(g, `${g.players[i].name} gains ${c.def.name}.`); loop(); };
+        if (seats.length === 1) { give(seats[0]); return; }
+        choose('Relic', `Who gains ${c.def.name} (cost ${cardCost(c.def)})?`, seats.map((i) => ({ id: String(i), label: i === g.who ? `${g.players[i].name} (you)` : g.players[i].name })),
+          (id) => give(id === null ? seats[0] : Number(id)));
+      });
+      loop();
+    },
+    flipTurnOrder: () => {
+      if (g.players.length < 3 || g.dir !== 1) return;
+      g.dir = -1;
+      note(g, 'The turn order reverses — play now goes counterclockwise.');
+    },
     koFromDiscard: (optional) => add(g, () => koOwnPrompt(g, optional, undefined, [...g.discard], 'KO a card from your discard pile')),
     koYourHero: () => add(g, () => koOwnPrompt(g, false, undefined, yourHeroes(g), 'KO one of your Heroes')),
     extraNextHand: (n) => { g.extraDraw += n; },
     setAsideReturn: (s) => { s.aside = true; note(g, `${s.def.name} is set aside — it returns with your next hand.`); },
     gainSidekick: (optional) => {
       if (g.sidekickLeft <= 0) return;
-      const doIt = () => { g.sidekickLeft -= 1; const c = inst(SIDEKICK); g.discard.push(c); g.events.push({ type: 'recruit', uid: c.uid, from: 'sidekick', hqIndex: -1 }); };
+      const doIt = () => { g.sidekickLeft -= 1; const c = inst(SIDEKICK); g.discard.push(c); emit(g, { type: 'recruit', uid: c.uid, from: 'sidekick', hqIndex: -1 }); };
       if (optional) fx.confirm('Gain a Sidekick?', 'Put a Spark Rookie into your discard pile.', doIt); else doIt();
     },
     gainFromHQ: (filter, optional, dest, title, includeFrozen = false) => pick(title, 'Choose a Hero from the HQ.',
@@ -979,7 +1156,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
         const i = g.hq.indexOf(c);
         takeFromHQ(g, i);
         if (dest === 'top') g.deck.push(c); else g.discard.push(c);
-        g.events.push({ type: 'recruit', uid: c.uid, from: 'hq', hqIndex: i });
+        emit(g, { type: 'recruit', uid: c.uid, from: 'hq', hqIndex: i });
         refillHQ(g, i);
       }),
     guessVillainTop: () => {
@@ -1048,7 +1225,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
         const from = g.city.indexOf(v);
         g.city[from] = null;
         g.city[Number(id)] = v;
-        g.events.push({ type: 'enter', uid: v.uid });
+        emit(g, { type: 'enter', uid: v.uid });
       }, true);
     }),
     doubleAttack: () => { g.atk *= 2; g.seaAtk *= 2; note(g, 'Your Attack doubles!'); },
@@ -1134,7 +1311,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       for (const h of s.captured.filter((c) => c.def.kind === 'hero')) {
         s.captured.splice(s.captured.indexOf(h), 1);
         choose(h.def.name, 'KO the captured Hero, or gain it?', [{ id: 'gain', label: 'Gain it' }, { id: 'ko', label: 'KO it' }], (id) => {
-          if (id === 'ko') { toKOPile(g, h); g.events.push({ type: 'ko', uid: h.uid }); } else g.discard.push(h);
+          if (id === 'ko') { toKOPile(g, h); emit(g, { type: 'ko', uid: h.uid }); } else g.discard.push(h);
         });
       }
     },
@@ -1143,7 +1320,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       if (from < 0 || g.city[idx]) return;
       g.city[from] = null;
       g.city[idx] = s;
-      g.events.push({ type: 'enter', uid: s.uid });
+      emit(g, { type: 'enter', uid: s.uid });
       note(g, `${s.def.name} moves to the ${CITY_NAMES[idx]}.`);
     },
     gainTopHero: () => moveTopHero(g),
@@ -1169,7 +1346,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       const top = g.villainDeck[g.villainDeck.length - 1];
       if (!top) return;
       note(g, `Top of the Villain Deck: ${top.def.name}.`);
-      if (top.def.kind === 'strike') { g.villainDeck.pop(); g.events.push({ type: 'reveal', uid: top.uid, kind: 'strike' }); doStrike(g, top); }
+      if (top.def.kind === 'strike') { g.villainDeck.pop(); emit(g, { type: 'reveal', uid: top.uid, kind: 'strike' }); doStrike(g, top); }
     }),
     revealOrFear: (cls) => { if (countClass(g, cls) > 0) log(g, `You reveal a ${cls} Hero.`); else inspireFear(g, 1); },
     revealOrWound: (cls) => { if (countClass(g, cls) > 0) log(g, `You reveal a ${cls} Hero and avoid harm.`); else gainWound(g); },
@@ -1177,14 +1354,14 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       if (n <= 0 || !ensureDeck(g)) return;
       const top = g.deck.slice(-n).reverse();
       ask(g, { title: 'Reveal and draw', detail: `Draw one of the top ${top.length} cards of your deck; the rest go back.`, options: top, optional: false,
-        onPick: (c) => { if (!c) return; g.deck.splice(g.deck.indexOf(c), 1); g.hand.push(c); g.events.push({ type: 'draw', count: 1 }); } });
+        onPick: (c) => { if (!c) return; g.deck.splice(g.deck.indexOf(c), 1); g.hand.push(c); emit(g, { type: 'draw', count: 1 }); } });
     }),
     capture: (s, n) => { for (let i = 0; i < n; i += 1) captureBystander(g, s); },
     skate: (s) => {
       let i = g.city.indexOf(s);
       if (i < 0) return;
       while (i < BRIDGE && !g.city[i + 1]) { g.city[i + 1] = s; g.city[i] = null; i += 1; }
-      g.events.push({ type: 'enter', uid: s.uid });
+      emit(g, { type: 'enter', uid: s.uid });
     },
     coinflip: (s) => {
       if (g.rng() < 0.5) { note(g, `${s.def.name} flips: Heads.`); inspireHope(g, 1); fx.koYourHero(); return; }
@@ -1221,12 +1398,15 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
     blankNext: () => { g.blankNext = true; },
     gormAmbush: (s) => {
       captureBystander(g, s);
+      eachPlayer(g, () => fx.gormTake(s));
+    },
+    gormTake: (s) => {
       const bys = g.victory.filter((c) => c.def.kind === 'bystander');
       if (!bys.length) { gainWound(g); return; }
       const b = bys[Math.floor(g.rng() * bys.length)];
       g.victory.splice(g.victory.indexOf(b), 1);
       s.captured.push(b);
-      g.events.push({ type: 'capture', uid: b.uid, by: s.uid });
+      emit(g, { type: 'capture', uid: b.uid, by: s.uid });
     },
     hqAllToBottom: () => {
       const cards = g.hq.map((c, i) => (c ? takeFromHQ(g, i) : null)).filter((c): c is CardInst => !!c);
@@ -1290,7 +1470,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       const cards = g.hq.map((c, i) => (c ? takeFromHQ(g, i) : null)).filter((c): c is CardInst => !!c);
       g.heroDeck.unshift(...shuffle(cards, g.rng));
       for (let i = 0; i < 5; i += 1) { refillHQ(g, i); if (g.hq[i]) g.frozen[i] = true; }
-      g.events.push({ type: 'freeze', slots: frozenSlots(g) });
+      emit(g, { type: 'freeze', slots: frozenSlots(g) });
       note(g, 'A polar cyclone refills the HQ with frozen Heroes.');
     },
     freeze: (n) => {
@@ -1339,7 +1519,17 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       if (g.woundsLeft <= 0) { note(g, 'The Wound Deck is empty — no Wound can become a Master Strike.'); return; }
       g.woundsLeft -= 1;
       g.ko.push(inst(STRIKE));
-      g.events.push({ type: 'strike', safe: true });
+      if (!isSolo(g)) {
+        // The Strike takes effect for everyone except the player who fought this Tactic.
+        emit(g, { type: 'strike', safe: false });
+        note(g, `A Wound becomes a Master Strike — ${g.players[g.cur].name} is spared.`);
+        const fighter = g.cur;
+        add(g, () => { g.exempt = fighter; });
+        add(g, () => g.mastermind.strike(makeFx(g, null)));
+        add(g, () => { g.exempt = -1; });
+        return;
+      }
+      emit(g, { type: 'strike', safe: true });
       note(g, 'A Wound becomes a Master Strike — you are spared, but the Strike now lies face up.');
       // Epic Vane's Strike also checks the Villain Deck; that part isn't aimed at a player.
       if (g.mastermind.baseId === 'vane' && g.mastermind.epic) fx.playTopIfStrike();
@@ -1351,8 +1541,8 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       ask(g, { title: 'Starsteel Blade', detail: 'Discard an Ascendant Hero, or skip to KO one of your non-grey Heroes.', options: opts, optional: true,
         onPick: (c) => { if (c) { g.hand.splice(g.hand.indexOf(c), 1); g.discard.push(c); } else koIt(); } });
     }),
-    corruptBodyguard: () => pick('Turn a Hero', 'Put a non-grey Hero from your discard pile beside the Mastermind as a Corrupted Bodyguard.',
-      g.discard.filter((c) => c.def.kind === 'hero' && c.def.faction !== 'basic'), false, (c) => { if (c) makeMinion(g, c, 'bodyguard'); }),
+    corruptBodyguard: () => pick('Turn a Hero', isSolo(g) ? 'Put a non-grey Hero from your discard pile beside the Mastermind as a Corrupted Bodyguard.' : 'Put a non-grey Hero from any player\'s discard pile beside the Mastermind as a Corrupted Bodyguard.',
+      turnOrder(g, g.who).flatMap((i) => g.players[i].discard).filter((c) => c.def.kind === 'hero' && c.def.faction !== 'basic'), false, (c) => { if (c) makeMinion(g, c, 'bodyguard'); }),
     swineStrike: (n) => {
       let taken = 0;
       for (let i = 0; i < 5 && taken < n; i += 1) {
@@ -1363,8 +1553,10 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
         refillHQ(g, i);
         taken += 1;
       }
-      const ng = g.discard.filter((c) => c.def.kind === 'hero' && c.def.faction !== 'basic').sort((x, y) => cardCost(x.def) - cardCost(y.def));
-      if (ng[0]) makeMinion(g, ng[0], 'swine');
+      eachPlayer(g, () => {
+        const ng = g.discard.filter((c) => c.def.kind === 'hero' && c.def.faction !== 'basic').sort((x, y) => cardCost(x.def) - cardCost(y.def));
+        if (ng[0]) makeMinion(g, ng[0], 'swine');
+      });
     },
     koClassOrWound: (cls) => add(g, () => {
       const opts = yourHeroes(g).filter((c) => isClass(c, cls));
@@ -1385,11 +1577,14 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
     playInsurgents: (n) => { for (let i = 0; i < n; i += 1) add(g, () => playVillainCard(g, g.scheme.insurgents)); },
     isleTwist: () => {
       const armies = g.ko.filter((c) => c.def.kind === 'twist').length;
-      const vk = [...g.hand, ...g.discard].filter((c) => c.def.kind === 'hero' && c.def.heroId === 'valkyr').length;
+      const vk = g.players.flatMap((p) => [...p.hand, ...p.discard]).filter((c) => c.def.kind === 'hero' && c.def.heroId === 'valkyr').length;
       const diff = armies - vk;
       if (diff <= 0) { note(g, `The Shieldmaidens hold (${armies} armies vs ${vk} Valkyr cards).`); return; }
       for (let i = 0; i < diff; i += 1) {
-        const b = g.bystanderDeck.pop() ?? (() => { const v = g.victory.find((c) => c.def.kind === 'bystander'); if (v) g.victory.splice(g.victory.indexOf(v), 1); return v; })();
+        const b = g.bystanderDeck.pop() ?? (() => {
+          for (const i of turnOrder(g)) { const pile = g.players[i].victory; const v = pile.find((c) => c.def.kind === 'bystander'); if (v) { pile.splice(pile.indexOf(v), 1); return v; } }
+          return undefined;
+        })();
         if (!b) break;
         g.removed.push(b);
         g.scheme.captured += 1;
@@ -1399,7 +1594,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
     laborDue: (n) => { g.laborDue = n; note(g, `A new Trial: spend ${n} Recruit or Attack this turn (Special → Complete Trial).`); },
     biovaultTwist: (card) => {
       if (g.city[BANK]) {
-        for (let i = 0; i < 5; i += 1) { const c = g.hq[i]; if (c) { takeFromHQ(g, i); toKOPile(g, c); g.events.push({ type: 'hqKO', uid: c.uid, hqIndex: i }); } }
+        for (let i = 0; i < 5; i += 1) { const c = g.hq[i]; if (c) { takeFromHQ(g, i); toKOPile(g, c); emit(g, { type: 'hqKO', uid: c.uid, hqIndex: i }); } }
         for (let i = 0; i < 5; i += 1) refillHQ(g, i);
         note(g, 'A Villain holds the Bank — every HQ Hero is infected and KO\'d.');
         return;
@@ -1408,8 +1603,8 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       if (i >= 0) g.ko.splice(i, 1);
       const v = inst(VIROLOGIST);
       g.city[BANK] = v;
-      g.events.push({ type: 'reveal', uid: v.uid, kind: 'villain' });
-      g.events.push({ type: 'enter', uid: v.uid });
+      emit(g, { type: 'reveal', uid: v.uid, kind: 'villain' });
+      emit(g, { type: 'enter', uid: v.uid });
       note(g, 'A Cult Virologist seizes the Bank.');
     },
     releaseAside: () => {
@@ -1418,7 +1613,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       g.scheme.aside = null;
       g.scheme.blockMM = true;
       add(g, () => {
-        g.events.push({ type: 'reveal', uid: v.uid, kind: 'villain' });
+        emit(g, { type: 'reveal', uid: v.uid, kind: 'villain' });
         enterCity(g, v);
         const d = v.def as VillainDef;
         if (d.ambush) add(g, () => d.ambush!(makeFx(g, null), v));
@@ -1484,7 +1679,7 @@ export function playCard(g: GameState, uid: number): boolean {
       const need = m[2] ? 2 : 1;
       return g.played.filter((p) => p !== c && p.def.kind === 'hero' && (isClass(p, m[1] as Faction) || teamOf(p) === m[1])).length >= need;
     });
-    g.events.push({ type: 'play', uid: c.uid, power });
+    emit(g, { type: 'play', uid: c.uid, power });
     if (!blank && def.play) def.play(makeFx(g, c), c);
   });
   run(g);
@@ -1518,7 +1713,7 @@ function defeatVillain(g: GameState, idx: number): void {
   g.city[idx] = null;
   g.victory.push(v);
   g.stats.defeated += 1;
-  g.events.push({ type: 'defeat', uid: v.uid, cityIndex: idx });
+  emit(g, { type: 'defeat', uid: v.uid, cityIndex: idx });
   log(g, `Defeated ${v.def.name}! +${(v.def as VillainDef).vp} VP`);
   for (const b of v.captured.filter((c) => c.def.kind === 'bystander')) { v.captured.splice(v.captured.indexOf(b), 1); rescueCard(g, b); }
   const def = v.def;
@@ -1562,26 +1757,56 @@ export function mastermindBlocked(g: GameState): string {
   return '';
 }
 
+/** Final Blow: all Tactics are gone but the Mastermind card itself still stands. */
+export function finalBlowDue(g: GameState): boolean {
+  return !!g.settings.finalBlow && g.tactics.length === 0 && !g.victoryAssured && g.phase === 'main';
+}
+
+/** The Mastermind is beaten: solo wins at once; multiplayer finishes the turn first (rulebook p.13). */
+function mastermindFalls(g: GameState): void {
+  if (isSolo(g)) { add(g, () => win(g)); return; }
+  g.victoryAssured = true;
+  note(g, `${g.mastermind.name} is beaten! Victory is assured — finish your turn to grab more VP.`);
+}
+
 export function canFightMastermind(g: GameState): boolean {
-  if (!canEngage(g) || g.tactics.length === 0 || mastermindBlocked(g)) return false;
+  if (!canEngage(g) || (g.tactics.length === 0 && !finalBlowDue(g)) || mastermindBlocked(g)) return false;
   const extra = g.mastermind.extraRecruit?.(g) ?? 0;
   return fightBudget(g, true) >= mastermindStrength(g) && recruitBudget(g) >= extra;
 }
 
 export function fightMastermind(g: GameState): boolean {
   if (!canFightMastermind(g)) return false;
+  if (finalBlowDue(g)) {
+    exec(g, () => {
+      payFight(g, mastermindStrength(g), true);
+      payRecruit(g, g.mastermind.extraRecruit?.(g) ?? 0);
+      for (const b of g.mastermindHostages.splice(0)) rescueCard(g, b);
+      const m = inst(g.mastermind);
+      g.victory.push(m);
+      emit(g, { type: 'mastermind', tactic: m.uid, remaining: 0 });
+      log(g, `Final Blow! ${g.mastermind.name} goes into your Victory Pile.`);
+      afterFight(g);
+      mastermindFalls(g);
+    });
+    run(g);
+    return true;
+  }
   exec(g, () => {
     payFight(g, mastermindStrength(g), true);
     payRecruit(g, g.mastermind.extraRecruit?.(g) ?? 0);
     for (const b of g.mastermindHostages.splice(0)) rescueCard(g, b);
     const t = g.tactics.splice(Math.floor(g.rng() * g.tactics.length), 1)[0];
     g.victory.push(t);
-    g.events.push({ type: 'mastermind', tactic: t.uid, remaining: g.tactics.length });
+    emit(g, { type: 'mastermind', tactic: t.uid, remaining: g.tactics.length });
     log(g, `You strike ${g.mastermind.name}! Tactic claimed: ${t.def.name}.`);
     const def = t.def as SimpleDef;
     if (def.fight) add(g, () => def.fight!(makeFx(g, null)));
     afterFight(g);
-    if (g.tactics.length === 0) add(g, () => win(g));
+    if (g.tactics.length === 0) {
+      if (g.settings.finalBlow) note(g, `No Tactics remain — strike ${g.mastermind.name} one final time to win!`);
+      else mastermindFalls(g);
+    }
   });
   run(g);
   return true;
@@ -1600,7 +1825,7 @@ export function fightMinion(g: GameState): boolean {
     g.minions.pop();
     m.minion = undefined;
     g.stats.defeated += 1;
-    g.events.push({ type: 'defeat', uid: m.uid, cityIndex: -1 });
+    emit(g, { type: 'defeat', uid: m.uid, cityIndex: -1 });
     ask(g, { title: m.def.name, detail: 'KO this card, or gain it as a Hero?', options: [], choices: [{ id: 'gain', label: 'Gain it' }, { id: 'ko', label: 'KO it' }], optional: false,
       onPick: () => {}, onChoice: (id) => { if (id === 'ko') toKOPile(g, m); else g.discard.push(m); } });
     afterFight(g);
@@ -1613,7 +1838,7 @@ export function unfreezeCost(g: GameState): number { return g.mastermind.baseId 
 
 export function unfreeze(g: GameState, idx: number): boolean {
   if (!canEngage(g) || !g.frozen[idx] || !g.hq[idx] || fightBudget(g, false) < unfreezeCost(g)) return false;
-  exec(g, () => { payFight(g, unfreezeCost(g), false); g.frozen[idx] = false; g.events.push({ type: 'thaw', index: idx }); note(g, `You thaw ${g.hq[idx]!.def.name}.`); });
+  exec(g, () => { payFight(g, unfreezeCost(g), false); g.frozen[idx] = false; emit(g, { type: 'thaw', index: idx }); note(g, `You thaw ${g.hq[idx]!.def.name}.`); });
   run(g);
   return true;
 }
@@ -1632,7 +1857,7 @@ export function recruitHQ(g: GameState, idx: number): boolean {
     takeFromHQ(g, idx);
     if (g.recruitTop) { g.recruitTop = false; g.deck.push(h); note(g, `${h.def.name} goes on top of your deck.`); } else g.discard.push(h);
     g.stats.recruited += 1;
-    g.events.push({ type: 'recruit', uid: h.uid, from: 'hq', hqIndex: idx });
+    emit(g, { type: 'recruit', uid: h.uid, from: 'hq', hqIndex: idx });
     log(g, `Recruited ${h.def.name}.`);
     refillHQ(g, idx);
   });
@@ -1649,7 +1874,7 @@ export function recruitSupport(g: GameState): boolean {
     const c = inst(SUPPORT);
     if (g.recruitTop) { g.recruitTop = false; g.deck.push(c); } else g.discard.push(c);
     g.stats.recruited += 1;
-    g.events.push({ type: 'recruit', uid: c.uid, from: 'support', hqIndex: -1 });
+    emit(g, { type: 'recruit', uid: c.uid, from: 'support', hqIndex: -1 });
     log(g, `Recruited a ${SUPPORT.name}.`);
   });
   run(g);
@@ -1666,7 +1891,7 @@ export function recruitSidekick(g: GameState): boolean {
     const c = inst(SIDEKICK);
     if (g.recruitTop) { g.recruitTop = false; g.deck.push(c); } else g.discard.push(c);
     g.stats.recruited += 1;
-    g.events.push({ type: 'recruit', uid: c.uid, from: 'sidekick', hqIndex: -1 });
+    emit(g, { type: 'recruit', uid: c.uid, from: 'sidekick', hqIndex: -1 });
     log(g, `Recruited a ${SIDEKICK.name}.`);
   });
   run(g);
@@ -1684,7 +1909,7 @@ export function recover(g: GameState): boolean {
     if (g.hand[i].def.kind === 'wound') { const [w] = g.hand.splice(i, 1); g.ko.push(w); n += 1; }
   }
   g.healed = true;
-  g.events.push({ type: 'heal', count: n });
+  emit(g, { type: 'heal', count: n });
   log(g, `Healing — ${n} Wound${n > 1 ? 's' : ''} KO'd. No recruiting or fighting for the rest of this turn.`);
   return true;
 }
@@ -1754,6 +1979,7 @@ export function doSpecial(g: GameState, id: string): boolean {
 
 export function endTurn(g: GameState): boolean {
   if (!canAct(g)) return false;
+  g.who = g.cur;
   exec(g, () => {
     if (g.laborDue > 0) {
       note(g, 'Trial failed — Fear rises and a citizen is lost.');
@@ -1771,16 +1997,23 @@ export function endTurn(g: GameState): boolean {
         if (c.gone) { c.gone = false; g.removed.push(c); } else if (c.aside) { c.aside = false; back.push(c); } else g.discard.push(c);
       }
       g.discard.push(...g.hand.splice(0));
-      g.events.push({ type: 'endTurn' });
+      emit(g, { type: 'endTurn' });
       drawCards(g, 6 + (g.settings.mods?.hand ?? 0) + g.extraDraw);
       g.extraDraw = 0;
       g.hand.push(...back);
+      if (g.victoryAssured) { win(g); return; }
       if (g.endAfterTurn) {
         const reason = g.endAfterTurn === 'villain' ? 'Stalemate — the Villain Deck ran out before the Mastermind fell.' : 'Stalemate — the Hero Deck ran out before the Mastermind fell.';
-        lose(g, reason);
+        if (isSolo(g)) lose(g, reason); else tie(g, reason);
         return;
       }
-      if (g.extraTurnPending) { g.extraTurnPending = false; g.extraTurnTaken = true; startTurn(g, true); } else startTurn(g);
+      if (g.extraTurnPending) { g.extraTurnPending = false; g.extraTurnTaken = true; startTurn(g, true); return; }
+      if (!isSolo(g)) {
+        g.cur = g.who = turnOrder(g)[1];
+        emit(g, { type: 'seat', player: g.cur });
+        log(g, `— ${g.players[g.cur].name}'s turn —`);
+      }
+      startTurn(g);
     });
   });
   run(g);
@@ -1809,8 +2042,32 @@ export function resolveChoice(g: GameState, id: string | null): boolean {
   return true;
 }
 
-export function totalVP(g: GameState): number {
-  return g.victory.reduce((s, c) => s + ((c.def as VillainDef | SimpleDef).vp ?? 0), 0);
+export function cardVP(c: CardInst): number {
+  return (c.def as VillainDef | SimpleDef | MastermindDef).vp ?? 0;
+}
+
+/** VP in a seat's Victory Pile (default: the player effects currently act on). */
+export function totalVP(g: GameState, seatIndex = g.who): number {
+  return g.players[seatIndex].victory.reduce((s, c) => s + cardVP(c), 0);
+}
+
+export interface Standing { seat: number; name: string; ai: boolean; vp: number; wounds: number; tactics: number; villains: number; bystanders: number; place: number }
+
+/**
+ * Final standings: most VP wins (rulebook p.2). House tiebreak for equal VP: fewer Wounds,
+ * then more Mastermind Tactics; still equal = shared place.
+ */
+export function standings(g: GameState): Standing[] {
+  const rows = g.players.map((p): Standing => {
+    const all = [...p.deck, ...p.hand, ...p.discard, ...p.played];
+    return { seat: p.id, name: p.name, ai: p.ai, vp: totalVP(g, p.id), wounds: all.filter((c) => c.def.kind === 'wound').length,
+      tactics: p.victory.filter((c) => c.def.kind === 'tactic' || c.def.kind === 'mastermind').length,
+      villains: p.victory.filter((c) => c.def.kind === 'villain').length, bystanders: p.victory.filter((c) => c.def.kind === 'bystander').length, place: 0 };
+  });
+  const cmp = (a: Standing, b: Standing) => b.vp - a.vp || a.wounds - b.wounds || b.tactics - a.tactics;
+  rows.sort(cmp);
+  rows.forEach((r, i) => { r.place = i > 0 && cmp(rows[i - 1], r) === 0 ? rows[i - 1].place : i + 1; });
+  return rows;
 }
 
 /** Solo scoring: VP − 3 per Twist played − 1 per escaped Villain − 1 per escaped Bystander. */
