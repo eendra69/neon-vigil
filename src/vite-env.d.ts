@@ -35,6 +35,9 @@ interface ThreeGameTestHooks {
   seed(value: number): void | Promise<void>;
   /** Acknowledge after setup/assets are ready; throw for unknown states. */
   setState(name: string): { state: string } | Promise<{ state: string }>;
+  table?(rivals: number, finalBlow?: boolean): boolean;
+  fast?(on: boolean): boolean;
+  players?(): { name: string; vp: number; hand: number; deck: number; discard: number }[];
   /** Stop simulation/state transitions immediately; keep rendering. Await optional synchronization. */
   setPausedForScreenshot(paused: boolean): void | Promise<void>;
   /** Stabilize ambient/idle visuals without requiring an unpaused simulation tick. */

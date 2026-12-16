@@ -11,7 +11,7 @@ import { CardView, CARD_H, CARD_W, type Placement } from '../render/CardView';
 import { Fx } from '../render/Fx';
 import { ComicFx } from '../render/ComicFx';
 import { backTexture, loadCardArt, loadFonts, refreshCardTextures, setMaxAnisotropy, cardTexture, setCardTextureScale } from '../render/CardArt';
-import { Hud, type Inspectable } from '../ui/Hud';
+import { Hud, type Inspectable, type Outcome, type TableOptions } from '../ui/Hud';
 import {
   CITY_NAMES, FACTION_INFO, TOKEN_INFO, SIDEKICK, SUPPORT, STRIKE, TWIST, cardCost, type CardDef,
 } from './cards';
@@ -22,8 +22,14 @@ import {
   fightBudget, fightMastermind, fightMinion, fightVillain, mastermindBlocked, mastermindStrength, newGame, playAll, playCard,
   randomSetup, recover, recruitBudget, recruitHQ, recruitSidekick, recruitSupport, resolveChoice, resolvePrompt, shieldsLeft, soloScore,
   debugAddToHand, teamTriggers, powerTriggers, totalVP, unfreeze, unfreezeCost, villainStrength,
-  type CardInst, type GameEvent, type GameState, type Setup,
+  type CardInst, type GameEvent, type GameState, type PlayerState, type Seat, type Setup,
 } from './rules';
+
+/** AI rivals by table size. Seat 0 is always the human on this device. */
+const RIVALS: Record<1 | 2, Seat[]> = {
+  1: [{ name: 'Kestrel', ai: true, style: 'balanced' }],
+  2: [{ name: 'Kestrel', ai: true, style: 'hero' }, { name: 'Mako', ai: true, style: 'hunter' }],
+};
 
 interface Chip { text: string; color: string; bg: string }
 
@@ -132,6 +138,11 @@ export class Game {
   private hard = false;
   private lastSetup: Partial<Setup> | null = null;
   private rulebook = false;
+  private table: TableOptions = { rivals: 0, finalBlow: false };
+  /** Rivals' turns run faster (button on the rival-turn pill). */
+  private fast = false;
+  /** Earliest time the next AI step may run. */
+  private aiAt = 0;
   private seed = Date.now() % 100000;
   private camBase = new THREE.Vector3();
   private camLook = new THREE.Vector3();
@@ -163,13 +174,14 @@ export class Game {
     this.composer.addPass(new OutputPass());
 
     this.hud = new Hud({
-      onPlayAll: () => this.act(() => this.g && playAll(this.g) > 0),
-      onEnd: () => this.act(() => this.g && endTurn(this.g)),
-      onRecover: () => this.act(() => this.g && recover(this.g)),
-      onPrompt: (uid) => this.act(() => this.g && resolvePrompt(this.g, uid)),
-      onChoice: (id) => this.act(() => this.g && resolveChoice(this.g, id)),
-      onSpecial: (id) => this.act(() => this.g && doSpecial(this.g, id)),
-      onStart: (epic, setup, rulebook) => { this.lastSetup = setup; this.rulebook = rulebook; this.startRun(epic); },
+      onPlayAll: () => this.act(() => this.myTurn() && playAll(this.g!) > 0),
+      onEnd: () => this.act(() => this.myTurn() && endTurn(this.g!)),
+      onRecover: () => this.act(() => this.myTurn() && recover(this.g!)),
+      onPrompt: (uid) => this.act(() => this.myPrompt() && resolvePrompt(this.g!, uid)),
+      onChoice: (id) => this.act(() => this.myPrompt() && resolveChoice(this.g!, id)),
+      onSpecial: (id) => this.act(() => this.myTurn() && doSpecial(this.g!, id)),
+      onStart: (epic, setup, rulebook, table) => { this.lastSetup = setup; this.rulebook = rulebook; this.table = table; this.startRun(epic); },
+      onFastForward: (on) => { this.fast = on; },
       onRestart: () => this.startRun(this.hard),
       onQuit: () => this.toTitle(),
       onPause: (p) => { this.paused = p; },
@@ -456,8 +468,12 @@ export class Game {
     this.hard = hard;
     this.seed = (this.seed * 7919 + 17) % 1000003;
     this.clearViews();
-    this.g = newGame({ hard, seed: this.seed, difficulty: this.rulebook ? 'rulebook' : 'normal', setup: this.lastSetup ? { ...this.lastSetup, epic: hard } : { epic: hard } });
+    const rivals = this.table.rivals ? RIVALS[this.table.rivals] : [];
+    this.g = newGame({ hard, seed: this.seed, difficulty: this.rulebook ? 'rulebook' : 'normal', setup: this.lastSetup ? { ...this.lastSetup, epic: hard } : { epic: hard },
+      players: rivals.length ? [{ name: 'You', ai: false }, ...rivals] : undefined, finalBlow: this.table.finalBlow });
     drainEvents(this.g);
+    this.fast = false;
+    this.aiAt = this.time + 2.4;
     this.staticViews.mastermind.setDef(this.g.mastermind);
     this.staticViews.scheme.setDef(this.g.schemeDef);
     this.mmKey = '';
@@ -474,7 +490,37 @@ export class Game {
     this.reconcile(true);
     // replay the opening reveal for drama
     this.banner(this.g.schemeDef.name, this.g.mastermind.name.toUpperCase(), '#2fe0ff', 1.8);
+    if (rivals.length) {
+      const first = this.g.players[this.g.cur];
+      this.at(2.0, () => this.banner(`Versus ${rivals.map((r) => r.name).join(' & ')} · most VP wins`, first.id === 0 ? 'YOU GO FIRST' : `${first.name.toUpperCase()} GOES FIRST`, '#ffc23d', 1.6));
+    }
     this.hud.update(this.g);
+  }
+
+  /** The human's own piles (seat 0). */
+  private get me(): PlayerState { return this.g!.players[0]; }
+
+  /** True when the human may act: their turn, nothing pending for anyone. */
+  private myTurn(): boolean {
+    const g = this.g;
+    return !!g && g.cur === 0 && !g.pending;
+  }
+
+  /** True when the open prompt is the human's to answer. */
+  private myPrompt(): boolean {
+    const p = this.g?.pending;
+    return !!p && (p.player ?? 0) === 0;
+  }
+
+  /** Let the AI take one step when it's a rival's turn or a rival must answer a prompt. */
+  private driveAI(): void {
+    const g = this.g;
+    if (!g || this.screen !== 'play' || this.paused || g.phase !== 'main' || this.hud.modalOpen() && !this.hud.promptOpen()) return;
+    const aiPrompt = !!g.pending && (g.pending.player ?? 0) !== 0;
+    if (!aiPrompt && (g.pending || g.cur === 0)) return;
+    if (this.time < this.aiAt || this.time < this.seqUntil - (this.fast ? 2.5 : 0.15)) return;
+    this.act(() => botStep(g));
+    this.aiAt = this.time + (this.fast ? 0.08 : aiPrompt ? 0.5 : 0.7);
   }
 
   private toTitle(): void {
@@ -532,8 +578,20 @@ export class Game {
     // Never let the visual sequence fall more than a few seconds behind the rules (rapid input / bots).
     let seq = Math.min(2.5, Math.max(0, this.seqUntil - this.time));
     if (newTurn) seq += 0.35;
+    const nameOf = (who: number | undefined) => g.players[who ?? 0]?.name ?? 'A player';
     for (const e of events) {
+      const mine = (e.who ?? 0) === 0;
       switch (e.type) {
+        case 'seat':
+          this.at(seq, () => {
+            this.audio.turn();
+            this.banner(e.player === 0 ? 'Your move' : `${g.players[e.player].name}'s move`, e.player === 0 ? 'YOUR TURN' : `${g.players[e.player].name.toUpperCase()}'S TURN`, e.player === 0 ? '#2fe0ff' : '#ffc23d', 1.1);
+          });
+          seq += 0.9;
+          break;
+        case 'tie':
+          this.at(Math.min(seq, 2.5) + 1.2, () => { this.audio.win(); this.finish('tie'); });
+          break;
         case 'turn':
           this.at(seq, () => { this.audio.turn(); this.hud.turnPulse(e.turn); });
           break;
@@ -601,13 +659,14 @@ export class Game {
           seq += 0.6;
           break;
         case 'wound':
-          this.at(seq, () => { this.audio.wound(); this.fx.flash('rgba(255,0,0,0.8)', this.reducedMotion ? 0.15 : 0.5); this.toast('You gained a Wound.'); });
+          if (mine) this.at(seq, () => { this.audio.wound(); this.fx.flash('rgba(255,0,0,0.8)', this.reducedMotion ? 0.15 : 0.5); this.toast('You gained a Wound.'); });
+          else this.at(seq, () => { this.audio.capture(); this.toast(`${nameOf(e.who)} gains a Wound.`); });
           seq += 0.3;
           break;
         case 'play':
           this.at(0, () => this.audio.play(e.power));
           if (e.power) {
-            const card = g.played.find((c) => c.uid === e.uid);
+            const card = g.players[g.cur].played.find((c) => c.uid === e.uid);
             const fac = card && card.def.kind === 'hero' ? card.def.faction : 'basic';
             this.at(0.15, () => this.hud.powerPing());
             this.at(0.32, () => {
@@ -629,7 +688,7 @@ export class Game {
           });
           break;
         case 'rescue':
-          this.at(seq * 0.2, () => { this.audio.rescue(); this.hud.vpPulse(); });
+          this.at(seq * 0.2, () => { this.audio.rescue(); if (mine) this.hud.vpPulse(); });
           break;
         case 'recruit':
           this.fates.set(e.uid, 'recruit');
@@ -638,7 +697,7 @@ export class Game {
             const slot = e.from === 'hq' ? L.hq[e.hqIndex] : e.from === 'support' ? L.support : L.sidekick;
             const color = e.from === 'hq' ? FACTION_INFO[(this.viewDefFaction(e.uid))].color : '#ffc23d';
             this.fx.recruitBurst(new THREE.Vector3(slot.x, 0.1, slot.z), color);
-            this.hud.discardPulse();
+            if (mine) this.hud.discardPulse();
           });
           break;
         case 'hqKO':
@@ -657,18 +716,19 @@ export class Game {
               this.audio.koRip();
               if (pos && layer === 'overlay') this.comic.scraps(pos.x, this.m.H - pos.y, col);
               else if (pos) this.fx.shards(pos.setY(0.3), col, 16);
-              else { const d = this.hud.discardScreenPos(); this.comic.scraps(d.x + 40, d.y - 50, col); }
+              else if (mine) { const d = this.hud.discardScreenPos(); this.comic.scraps(d.x + 40, d.y - 50, col); }
+              else { const d = this.hud.seatScreenPos(e.who ?? 0); this.comic.scraps(d.x, d.y + 20, col); }
             });
           }
           break;
         case 'draw':
-          this.at(seq * 0.3, () => this.audio.draw());
+          if (mine) this.at(seq * 0.3, () => this.audio.draw());
           break;
         case 'shuffle':
-          this.at(seq * 0.3, () => { this.audio.shuffle(); this.toast('Discard pile shuffled into your deck.'); });
+          if (mine) this.at(seq * 0.3, () => { this.audio.shuffle(); this.toast('Discard pile shuffled into your deck.'); });
           break;
         case 'heal':
-          this.at(0, () => { this.audio.heal(); this.toast(`Recovered ${e.count} Wound${e.count > 1 ? 's' : ''}.`); });
+          this.at(0, () => { this.audio.heal(); this.toast(`${mine ? 'Recovered' : `${nameOf(e.who)} recovers`} ${e.count} Wound${e.count > 1 ? 's' : ''}.`); });
           break;
         case 'mastermind':
           this.at(0, () => {
@@ -680,9 +740,10 @@ export class Game {
             this.fx.addShake(0.8);
             this.fx.hitstop = 0.16;
             this.fx.flash('rgba(255,200,80,0.6)', this.reducedMotion ? 0.15 : 0.55);
-            const tactic = g.victory.find((c) => c.uid === e.tactic);
-            this.banner(e.remaining > 0 ? `Tactic claimed · ${e.remaining} left` : 'Final tactic', tactic ? tactic.def.name.toUpperCase() : `${g.mastermind.name.toUpperCase()} REELS`, '#ffcc4d', 1.8);
-            if (tactic && e.remaining > 0) this.at(0.5, () => this.hud.inspect(this.inspectable(tactic.def), null, 'Tactic claimed'));
+            const tactic = g.players[e.who ?? 0].victory.find((c) => c.uid === e.tactic);
+            const by = g.players.length > 1 ? ` by ${mine ? 'you' : nameOf(e.who)}` : '';
+            this.banner(e.remaining > 0 ? `Tactic claimed${by} · ${e.remaining} left` : `Final tactic${by}`, tactic ? tactic.def.name.toUpperCase() : `${g.mastermind.name.toUpperCase()} REELS`, '#ffcc4d', 1.8);
+            if (tactic && e.remaining > 0 && (mine || g.players.length > 1)) this.at(0.5, () => { if (!this.hud.promptOpen()) this.hud.inspect(this.inspectable(tactic.def), null, mine ? 'Tactic claimed' : `Tactic claimed by ${nameOf(e.who)}`); });
           });
           break;
         case 'endTurn':
@@ -691,9 +752,10 @@ export class Game {
           this.at(seq * 0.3, () => { this.hud.hopePulse(); if (e.value > 0) this.audio.rescue(); else this.audio.capture(); });
           break;
         case 'transform': {
-          const into = g.hand.find((c) => c.uid === e.into) ?? g.played.find((c) => c.uid === e.into);
+          const owner = g.players[e.who ?? 0];
+          const into = owner.hand.find((c) => c.uid === e.into) ?? owner.played.find((c) => c.uid === e.into);
           this.fates.set(e.uid, 'ko');
-          this.at(0.2, () => { this.audio.mastermind(); this.fx.flash('rgba(255,230,120,0.4)', this.reducedMotion ? 0.1 : 0.3); this.toast(into ? `Transform! ${into.def.name} joins your hand.` : 'Transform!'); });
+          this.at(0.2, () => { this.audio.mastermind(); this.fx.flash('rgba(255,230,120,0.4)', this.reducedMotion ? 0.1 : 0.3); this.toast(into ? `Transform! ${into.def.name} joins ${mine ? 'your' : `${owner.name}'s`} hand.` : 'Transform!'); });
           break;
         }
         case 'freeze':
@@ -710,10 +772,10 @@ export class Game {
           this.at(seq * 0.5, () => this.toast(e.text));
           break;
         case 'won':
-          this.at(1.6, () => { this.audio.win(); this.finish(true); });
+          this.at(1.6, () => { this.audio.win(); this.finish('won'); });
           break;
         case 'lost':
-          this.at(Math.min(seq, 2.5) + 1.2, () => { this.audio.lose(); this.finish(false); });
+          this.at(Math.min(seq, 2.5) + 1.2, () => { this.audio.lose(); this.finish('lost'); });
           break;
         default:
           break;
@@ -757,16 +819,18 @@ export class Game {
 
   private dying: CardView[] = [];
 
-  private finish(won: boolean): void {
-    if (!this.g) return;
+  private finish(outcome: Outcome): void {
+    if (!this.g || this.screen === 'end') return;
     this.screen = 'end';
     const g = this.g;
-    const vp = totalVP(g);
+    const vp = totalVP(g, 0);
+    const solo = g.players.length === 1;
+    const won = outcome === 'won';
     const key = (g.settings.hard ? 'nv-best-hard' : 'nv-best') + (g.settings.difficulty === 'rulebook' ? '-rulebook' : '');
     const best = Math.max(vp, Number(localStorage.getItem(key) ?? 0));
-    if (won) localStorage.setItem(key, String(best));
-    this.hud.showEnd(won, g, vp, won ? best : Number(localStorage.getItem(key) ?? 0));
-    if (won) {
+    if (won && solo) localStorage.setItem(key, String(best));
+    this.hud.showEnd(outcome, g, vp, won ? best : Number(localStorage.getItem(key) ?? 0));
+    if (outcome !== 'lost') {
       const L = this.layout;
       for (let i = 0; i < 6; i += 1) this.at(i * 0.25, () => this.fx.emit(new THREE.Vector3(L.city[i % 5].x, 0.5, 0), { count: 80, color: ['#2fe0ff', '#ffc23d', '#b46bff', '#3dffa2', '#ff3d6d'][i % 5], speed: 7, size: 0.14, life: 1.4, up: 2 }));
     }
@@ -806,7 +870,9 @@ export class Game {
     const L = this.layout;
     const m = this.m;
     const seen = new Set<number>();
-    const canAct = g.phase === 'main' && !g.pending && g.queue.length === 0;
+    const canAct = g.phase === 'main' && !g.pending && g.queue.length === 0 && g.cur === 0;
+    const hand = this.me.hand;
+    const played = g.players[g.cur].played;
 
     // city
     let slid = false;
@@ -890,9 +956,9 @@ export class Game {
       this.updateBadge(v, top.uid, []);
     }
 
-    // hand
-    const n = g.hand.length;
-    g.hand.forEach((c, i) => {
+    // hand — always the human's
+    const n = hand.length;
+    hand.forEach((c, i) => {
       seen.add(c.uid);
       const target = this.handPlacement(i, n);
       const isNew = !this.views.has(c.uid) || this.views.get(c.uid)!.layer !== 'overlay';
@@ -905,7 +971,7 @@ export class Game {
         this.at(d, () => { v.group.visible = true; v.path([{ ...this.handPlacement(i, n), dur: 0.38, arc: 40, ease: 'out' }]); });
       } else v.goTo(target, 0.28);
       v.group.renderOrder = 10 + i;
-      const trig = powerTriggers(g, c);
+      const trig = g.cur === 0 ? powerTriggers(g, c) : powerTriggers(g, c).map((t) => ({ ...t, active: false }));
       const hot = trig.find((t) => t.active);
       v.glowTarget = canAct && c.def.kind === 'hero' ? (hot ? 1.4 : 0.7) : 0;
       v.glowUniforms.uColor.value.set(hot ? TOKEN_INFO[hot.key].color : c.def.kind === 'hero' ? FACTION_INFO[c.def.faction].color : '#ff2d2d');
@@ -915,11 +981,15 @@ export class Game {
       this.updateBadge(v, c.uid, trig.map((t) => this.powerChip(t.key, t.active)), 0.3, { x: -0.5 + 0.03 + bw / 2, w: bw });
     });
 
-    // played
-    const pn = g.played.length;
-    g.played.forEach((c, i) => {
+    // played this turn — by whoever's turn it is (rivals' cards fly in from their scoreboard row)
+    const pn = played.length;
+    played.forEach((c, i) => {
       seen.add(c.uid);
-      const v = this.ensureView(c, 'overlay', () => this.playedPlacement(i, pn));
+      const v = this.ensureView(c, 'overlay', () => {
+        if (g.cur === 0) return this.playedPlacement(i, pn);
+        const sp = this.hud.seatScreenPos(g.cur);
+        return { pos: new THREE.Vector3(sp.x, m.H - sp.y, 40), quat: IDENT, scale: m.cw * 0.3 };
+      });
       const target = this.playedPlacement(i, pn);
       if (snap) v.snap(target); else v.goTo(target, 0.32, 30, 'out');
       v.glowTarget = 0;
@@ -940,7 +1010,7 @@ export class Game {
     this.setStack('villainDeck', g.villainDeck.length, L.villainDeck);
     this.setStack('heroDeck', g.heroDeck.length, L.heroDeck);
     const sv = this.staticViews;
-    sv.mastermind.glowTarget = canFightMastermind(g) ? 1.2 : 0;
+    sv.mastermind.glowTarget = canAct && canFightMastermind(g) ? 1.2 : 0;
     sv.mastermind.glowUniforms.uColor.value.set('#ffcc4d');
     sv.support.glowTarget = canAct && g.supportLeft > 0 && recruitBudget(g) >= SUPPORT.cost ? 0.8 : 0;
     sv.support.glowUniforms.uColor.value.set('#ffc23d');
@@ -961,6 +1031,14 @@ export class Game {
     this.env.setTrimColor(g.twists >= g.maxTwists - 1 ? '#b46bff' : '#2fe0ff', 2.2);
   }
 
+  /** Seat whose piles hold this card (−1 = nobody's). */
+  private ownerOf(uid: number): number {
+    const g = this.g;
+    if (!g) return -1;
+    for (const p of g.players) if ([p.deck, p.hand, p.discard, p.played, p.victory].some((pile) => pile.some((c) => c.uid === uid))) return p.id;
+    return -1;
+  }
+
   private retire(v: CardView, fate: string | undefined): void {
     this.dying.push(v);
     // Bound the number of in-flight exit animations so input spam can't snowball frame cost.
@@ -971,8 +1049,9 @@ export class Game {
         v.path([{ pos: v.group.position.clone().add(new THREE.Vector3(0, m.ch * 0.6, 50)), quat: v.group.quaternion, scale: v.group.scale.x * 1.1, dur: 0.3, ease: 'out' }]);
         v.dissolve('#b46bff', 1.8);
       } else {
-        // to discard pile (bottom-left HUD)
-        const d = this.hud.discardScreenPos();
+        // to the owner's discard pile: yours bottom-left, a rival's scoreboard row
+        const owner = this.ownerOf(v.uid);
+        const d = owner > 0 ? this.hud.seatScreenPos(owner) : this.hud.discardScreenPos();
         v.path([{ pos: new THREE.Vector3(d.x, m.H - d.y, 50), quat: IDENT, scale: m.cw * 0.25, dur: 0.42, arc: 60, ease: 'inOut' }]);
         this.at(0.3, () => v.fadeOut(6));
       }
@@ -984,7 +1063,8 @@ export class Game {
         this.at(0.06, () => v.dissolve('#ff8a2d', 1.5));
         break;
       case 'recruit': {
-        const d = this.hud.discardScreenPos();
+        const owner = this.ownerOf(v.uid);
+        const d = owner > 0 ? this.hud.seatScreenPos(owner) : this.hud.discardScreenPos();
         const dest = this.screenToWorld(d.x, m.H - d.y, 2.5);
         v.path([
           { pos: v.group.position.clone().setY(1.0), quat: FLAT, scale: 1.15, dur: 0.25, ease: 'out' },
@@ -1276,7 +1356,8 @@ export class Game {
   private activate(t: Target): void {
     const g = this.g;
     if (!g || g.phase !== 'main') return;
-    if (g.pending) { this.hud.showPrompt(g.pending, (d) => this.inspectable(d), (uid) => this.zoneOf(uid)); return; }
+    if (g.pending) { if (this.myPrompt()) this.hud.showPrompt(g.pending, (d) => this.inspectable(d), (uid) => this.zoneOf(uid)); return; }
+    if (g.cur !== 0) { this.toast(`Wait — it's ${g.players[g.cur].name}'s turn.`); this.audio.denied(); return; }
     switch (t.kind) {
       case 'hand': {
         const c = g.hand.find((h) => h.uid === t.uid);
@@ -1428,9 +1509,10 @@ export class Game {
     return null;
   }
 
-  private showPile(which: 'deck' | 'discard' | 'escaped' | 'victory' | 'ko' | 'held'): void {
+  private showPile(which: 'deck' | 'discard' | 'escaped' | 'victory' | 'ko' | 'held' | `rival${number}`): void {
     const g = this.g;
     if (!g) return;
+    const me = this.me;
     const ins = (cards: CardInst[]) => cards.map((c) => this.inspectable(c.def));
     const held: { heading: string; items: Inspectable[] }[] = [];
     g.city.forEach((v, i) => { if (v && v.captured.length) held.push({ heading: `Held by ${v.def.name} (${CITY_NAMES[i]})`, items: ins(v.captured) }); });
@@ -1438,8 +1520,11 @@ export class Game {
     if (g.minions.length) held.push({ heading: `Next to ${g.mastermind.name} — fight from the top (last card first)`, items: ins([...g.minions].reverse()) });
     const heldN = held.reduce((n, h) => n + h.items.length, 0);
     const tabs = [
-      { id: 'deck', label: `Deck ${g.deck.length}` }, { id: 'discard', label: `Discard ${g.discard.length}` },
-      { id: 'victory', label: `Victory ${g.victory.length}` }, { id: 'ko', label: `KO ${g.ko.length}` },
+      { id: 'deck', label: `Deck ${me.deck.length}` }, { id: 'discard', label: `Discard ${me.discard.length}` },
+      { id: 'victory', label: `${g.players.length > 1 ? 'Your ' : ''}Victory ${me.victory.length}` },
+      // Rivals' Victory Piles are open information.
+      ...g.players.slice(1).map((p) => ({ id: `rival${p.id}`, label: `${p.name} ${totalVP(g, p.id)} VP` })),
+      { id: 'ko', label: `KO ${g.ko.length}` },
       { id: 'escaped', label: `Escape ${g.escaped.length}` }, { id: 'held', label: `Held by villains ${heldN}` },
     ].map((t) => ({ ...t, active: t.id === which }));
     const strikes = g.ko.filter((c) => c.def.kind === 'strike').length;
@@ -1451,10 +1536,18 @@ export class Game {
       ...(g.scheme.aside ? [`Set aside: ${g.scheme.aside.def.name}`] : []),
     ].join(' · ');
     const opts = { tabs, onTab: (id: string) => this.showPile(id as typeof which), summary };
+    if (which.startsWith('rival')) {
+      const p = g.players[Number(which.slice(5))];
+      if (!p) return;
+      const cards = p.hand.length + p.deck.length + p.discard.length + p.played.length;
+      this.hud.list(`${p.name}'s Victory Pile — ${totalVP(g, p.id)} VP`, ins(p.victory),
+        { ...opts, summary: `${p.name} owns ${cards} cards (${p.hand.length} in hand). ${summary}`, empty: `${p.name} hasn't defeated or rescued anything yet.` });
+      return;
+    }
     switch (which) {
-      case 'deck': this.hud.list(`Draw pile (${g.deck.length}) — order hidden`, ins([...g.deck].sort((a, b) => a.def.name.localeCompare(b.def.name))), opts); return;
-      case 'discard': this.hud.list(`Discard pile (${g.discard.length})`, ins(g.discard), opts); return;
-      case 'victory': this.hud.list(`Victory Pile (${g.victory.length})`, ins(g.victory), opts); return;
+      case 'deck': this.hud.list(`Draw pile (${me.deck.length}) — order hidden`, ins([...me.deck].sort((a, b) => a.def.name.localeCompare(b.def.name))), opts); return;
+      case 'discard': this.hud.list(`Discard pile (${me.discard.length})`, ins(me.discard), opts); return;
+      case 'victory': this.hud.list(`Victory Pile (${me.victory.length}) — ${totalVP(g, 0)} VP`, ins(me.victory), opts); return;
       case 'escaped': this.hud.list(`Escape Pile (${g.escaped.length})`, ins(g.escaped), opts); return;
       case 'ko': {
         const kinds: [string, (c: CardInst) => boolean][] = [
@@ -1507,8 +1600,10 @@ export class Game {
     // show pending prompt after the visual sequence has caught up
     const g = this.g;
     // showPrompt is a no-op for the prompt already shown, and swaps in a new one when a prompt chains into another.
-    if (g?.pending && this.screen === 'play' && (this.time >= this.seqUntil || this.hud.promptOpen())) this.hud.showPrompt(g.pending, (d) => this.inspectable(d), (uid) => this.zoneOf(uid));
-    if (g && !g.pending && this.hud.promptOpen()) this.hud.closePrompt();
+    const humanPrompt = !!g?.pending && (g.pending.player ?? 0) === 0;
+    if (g?.pending && humanPrompt && this.screen === 'play' && (this.time >= this.seqUntil || this.hud.promptOpen())) this.hud.showPrompt(g.pending, (d) => this.inspectable(d), (uid) => this.zoneOf(uid));
+    if (g && !humanPrompt && this.hud.promptOpen()) this.hud.closePrompt();
+    this.driveAI();
 
     for (const v of this.views.values()) {
       v.update(dt * slow, t);
@@ -1591,6 +1686,9 @@ export class Game {
   private installTestHooks(): void {
     window.__THREE_GAME_TEST_HOOKS__ = {
       seed: (value: number) => { this.testSeed = value; this.seed = value; },
+      table: (rivals: number, finalBlow = false) => { this.table = { rivals: Math.max(0, Math.min(2, rivals)) as 0 | 1 | 2, finalBlow }; return true; },
+      fast: (on: boolean) => { this.fast = on; return true; },
+      players: () => this.g?.players.map((p) => ({ name: p.name, vp: totalVP(this.g!, p.id), hand: p.hand.length, deck: p.deck.length, discard: p.discard.length })) ?? [],
       setState: (name: string) => {
         if (name === 'title') { this.toTitle(); return { state: name }; }
         const known = ['active-play', 'hard', 'epic', 'random', 'midgame', 'complete', 'defeat', 'prompt', 'fightable'];
@@ -1625,7 +1723,7 @@ export class Game {
           this.clearViews();
           this.reconcile(true);
           this.hud.update(g);
-          this.finish(g.phase === 'won');
+          this.finish(g.phase === 'won' ? 'won' : g.phase === 'tie' ? 'tie' : 'lost');
         }
         if (name === 'midgame' || name === 'complete' || name === 'prompt') {
           let guard = 0;
@@ -1638,7 +1736,7 @@ export class Game {
           this.clearViews();
           this.reconcile(true);
           this.hud.update(g);
-          if (name === 'complete') this.finish(g.phase === 'won');
+          if (name === 'complete') this.finish(g.phase === 'won' ? 'won' : g.phase === 'tie' ? 'tie' : 'lost');
         }
         return { state: name, phase: g.phase, turn: g.turn };
       },
@@ -1681,7 +1779,7 @@ export class Game {
         this.clearViews();
         this.reconcile(true);
         this.hud.update(g);
-        if (g.phase !== 'main') this.finish(g.phase === 'won');
+        if (g.phase !== 'main') this.finish(g.phase === 'won' ? 'won' : g.phase === 'tie' ? 'tie' : 'lost');
         return g.phase;
       },
       teamDemo: () => {
@@ -1761,7 +1859,7 @@ export class Game {
       dying: this.dying.length,
       scheduled: this.scheduled.length,
       game: g ? {
-        phase: g.phase, turn: g.turn, atk: g.atk, rec: g.rec, hand: g.hand.length, deck: g.deck.length, discard: g.discard.length,
+        phase: g.phase, turn: g.turn, atk: g.atk, rec: g.rec, hand: g.players[0].hand.length, deck: g.players[0].deck.length, discard: g.players[0].discard.length, cur: g.cur, players: g.players.length, pendingFor: g.pending?.player ?? null,
         city: g.city.map((c) => (c ? `${c.def.name}:${villainStrength(g, c)}` : null)), twists: g.twists, escaped: g.escaped.length,
         hope: g.hope, mastermind: g.mastermind.name, scheme: g.schemeDef.name, minions: g.minions.length, frozen: g.frozen.filter(Boolean).length,
         tactics: g.tactics.length, pending: g.pending?.title ?? null, views: this.views.size,

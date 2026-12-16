@@ -110,6 +110,15 @@ Saran: bangun 1 dulu, lalu 2. Keduanya memakai mesin yang sama. Kursi mana pun b
 
 **D. Tingkat kesulitan.** `NORMAL_MODS` (Mastermind −3) disetel untuk solo. Untuk 3 pemain akan disetel ulang lewat simulasi. Pilihan "Rulebook" tetap memakai angka cetak.
 
+### Keputusan yang diambil
+
+- **A:** 1 manusia + lawan AI. Di layar judul ada pilihan mode **Solo**, **VS 1 AI**, dan **VS 2 AI**. Hot-seat (tahap 5) ditunda.
+- **Mode Solo tetap ada dan tidak berubah.** Ini dibuktikan dengan sidik jari 900 game solo (300 seed × Normal/Rulebook/Epic) yang identik sebelum dan sesudah refactor.
+- **B:** Seri VP ditentukan oleh Wound lebih sedikit, lalu Tactic lebih banyak, kalau masih sama maka berbagi peringkat.
+- **C:** Final Blow ada sebagai kotak centang di menu, mati secara default, dan hanya muncul di mode VS.
+- **D:** `NORMAL_MODS` tidak diubah. Simulasi Normal: 2 pemain menang 47%, 3 pemain menang 38%. Peluang juara 1 merata di antara kursi.
+- **Lawan AI:** Kestrel (gaya *balanced*) di VS 1 AI. Kestrel (*hero*, mengejar Mastermind) dan Mako (*hunter*, memburu VP Villain) di VS 2 AI.
+
 ---
 
 ## 4. Perubahan teknis

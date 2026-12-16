@@ -44,6 +44,12 @@
         </div>
       </header>
 
+      <nav id="scoreboard" class="hud" aria-label="Players and Victory Points" hidden></nav>
+      <div id="rival-turn" class="hud" hidden aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span><span id="rival-turn-name">Rival is playing…</span>
+        <button id="btn-ff" class="ff" type="button" aria-pressed="false" title="Fast-forward the AI turns">⏩ Fast</button>
+      </div>
+
       <div id="banner" aria-live="polite"><div class="banner-inner"><small id="banner-kicker"></small><strong id="banner-title"></strong></div></div>
       <div id="toast" aria-live="polite"></div>
 
@@ -157,6 +163,13 @@
             <button id="title-howto" class="act ghost" type="button">How to Play</button>
           </div>
           <div class="opts">
+            <label class="check epic diff mode" title="Solo: you alone against the Mastermind. Versus AI: AI rivals take turns in the same city — beat the Mastermind together, and the most Victory Points wins."><span>Mode</span>
+              <select id="opt-mode">
+                <option value="0">Solo</option>
+                <option value="1">VS 1 AI</option>
+                <option value="2">VS 2 AI</option>
+              </select>
+            </label>
             <label class="check epic diff" title="Normal: Mastermind −3 Strength, The Reckoning allows 5 escapes. Rulebook: printed solo rules, unchanged. Epic: the stronger Epic Mastermind side."><span>Difficulty</span>
               <select id="opt-diff">
                 <option value="normal">Normal</option>
@@ -165,6 +178,7 @@
                 <option value="epic-rulebook">Epic + Rulebook</option>
               </select>
             </label>
+            <label class="check fb" id="opt-finalblow-wrap" title="Optional rule: after the 4th Tactic, someone must fight the Mastermind one final time. Its card (6 VP) goes to that player."><input id="opt-finalblow" type="checkbox" /><span>Final Blow</span></label>
           </div>
           <p class="setup-line" id="setup-line"></p>
           <p class="best" id="best-line"></p>

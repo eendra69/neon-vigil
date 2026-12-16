@@ -401,3 +401,46 @@ button.vp:active { transform: translateY(1px); }
 #prompt-cards .zone-played { background: #9fe8ff; }
 #prompt-cards .zone-deck { background: #b6f5c9; }
 #prompt-cards { padding-bottom: 12px; }
+
+/* ── Versus AI: scoreboard, rival-turn pill, podium ──────────────────────── */
+#scoreboard { top: calc(66px + var(--safe-t)); right: calc(10px + var(--safe-r)); left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+#scoreboard .seat { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 2px 10px 2px 8px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: 3px 3px 0 var(--ink); cursor: pointer; font: 600 14px var(--body); transition: transform 0.15s; }
+#scoreboard .seat:hover, #scoreboard .seat:focus-visible { background: #fff1a0; outline: none; }
+#scoreboard .seat .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; flex: none; }
+#scoreboard .seat.active { background: #ffe14d; transform: translateX(-6px); }
+#scoreboard .seat.active .dot { background: #ff3d3d; animation: seatPulse 0.9s ease-in-out infinite; }
+#scoreboard .seat.me .nm { font-weight: 700; }
+#scoreboard .seat .pts { font: 400 22px var(--comic); line-height: 1; color: #6a2fd0; min-width: 2ch; text-align: right; }
+#scoreboard .seat .u { font: 700 10px var(--head); letter-spacing: 0.1em; color: var(--muted); }
+#scoreboard .seat .w { font: 700 11px var(--head); color: #d81e1e; }
+#scoreboard .seat.lead .pts::before { content: '★'; font-size: 14px; color: #ff9d00; margin-right: 2px; vertical-align: 3px; -webkit-text-stroke: 1px var(--ink); }
+@keyframes seatPulse { 50% { transform: scale(1.35); } }
+
+#rival-turn { top: calc(78px + var(--safe-t)); bottom: auto; left: 50%; right: auto; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; background: var(--paper); border: 3px solid var(--ink); border-radius: 999px; box-shadow: var(--pop); font: 400 20px var(--comic); letter-spacing: 0.03em; white-space: nowrap; pointer-events: auto; }
+#rival-turn .spinner { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--ink); border-top-color: #ff3d3d; animation: spin 0.8s linear infinite; }
+#rival-turn .ff { font: 700 13px var(--head); letter-spacing: 0.06em; text-transform: uppercase; min-height: 34px; padding: 0 12px; border: 3px solid var(--ink); border-radius: 999px; background: #fff; box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
+#rival-turn .ff.on { background: #ffe14d; }
+@keyframes spin { to { transform: rotate(360deg); } }
+body.rival-turn #hud-bottom .actions .act, body.rival-turn #specials { opacity: 0.45; }
+
+.check.fb { gap: 8px; margin-top: 10px; align-items: center; }
+.check.fb input { width: 22px; height: 22px; accent-color: #ff3d3d; }
+
+.standings { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; width: 100%; max-width: 520px; box-sizing: border-box; grid-column: 1 / -1; justify-self: center; text-align: left; }
+.standings li { display: grid; grid-template-columns: 44px 1fr auto; grid-template-areas: 'place who vp' 'place detail detail'; align-items: center; column-gap: 10px; padding: 8px 12px; box-sizing: border-box; min-width: 0; background: #fff; border: 3px solid var(--ink); border-radius: 8px; box-shadow: 3px 3px 0 var(--ink); }
+.standings li.me { background: #fff1a0; }
+.standings li.void { opacity: 0.7; }
+.standings .place { grid-area: place; font-size: 28px; text-align: center; font-family: var(--comic); }
+.standings .who { grid-area: who; font: 400 22px var(--comic); letter-spacing: 0.03em; }
+.standings .vp { grid-area: vp; font: 700 12px var(--head); color: var(--muted); }
+.standings .vp strong { font: 400 28px var(--comic); color: #6a2fd0; }
+.standings .detail { grid-area: detail; font-size: 13px; color: var(--muted); }
+
+@media (max-width: 760px), (max-height: 520px) {
+  #scoreboard { top: calc(58px + var(--safe-t)); right: calc(6px + var(--safe-r)); gap: 4px; }
+  #scoreboard .seat { min-height: 30px; font-size: 12px; padding: 1px 8px 1px 6px; gap: 4px; }
+  #scoreboard .seat .pts { font-size: 18px; }
+  #rival-turn { font-size: 15px; gap: 6px; padding: 4px 6px 4px 10px; top: auto; bottom: calc(212px + var(--safe-b)); left: 10px; transform: none; }
+  #rival-turn .ff { min-height: 30px; padding: 0 10px; font-size: 12px; }
+  .standings .who { font-size: 18px; }
+}

@@ -1,7 +1,13 @@
 import { FACTION_INFO, plainText, type CardDef } from '../game/cards';
 import { cardImageURL } from '../render/CardArt';
 import type { GameState, Prompt, Setup } from '../game/rules';
-import { HENCHMEN_GROUPS, HERO_SETS, MASTERMINDS, SCHEMES, VILLAIN_GROUPS, soloScore, specialActions, totalVP } from '../game/rules';
+import { HENCHMEN_GROUPS, HERO_SETS, MASTERMINDS, SCHEMES, VILLAIN_GROUPS, soloScore, specialActions, standings, totalVP } from '../game/rules';
+
+/** Table options chosen on the title screen. */
+export interface TableOptions { rivals: 0 | 1 | 2; finalBlow: boolean }
+
+/** How a game ended, from the human's point of view. */
+export type Outcome = 'won' | 'lost' | 'tie';
 
 export interface Inspectable { def: CardDef }
 
@@ -12,7 +18,9 @@ export interface HudCallbacks {
   onPrompt(uid: number | null): void;
   onChoice(id: string | null): void;
   onSpecial(id: string): void;
-  onStart(epic: boolean, setup: Partial<Setup> | null, rulebook: boolean): void;
+  onStart(epic: boolean, setup: Partial<Setup> | null, rulebook: boolean, table: TableOptions): void;
+  /** Speed up (or stop speeding up) the rivals' turns. */
+  onFastForward(on: boolean): void;
   onRestart(): void;
   onQuit(): void;
   onPause(paused: boolean): void;
@@ -21,7 +29,7 @@ export interface HudCallbacks {
   onMotion(reduced: boolean): void;
   onInspectAction(target: unknown): void;
   uiSound(): void;
-  onDeckList(which: 'deck' | 'discard' | 'escaped' | 'victory' | 'ko'): void;
+  onDeckList(which: 'deck' | 'discard' | 'escaped' | 'victory' | 'ko' | `rival${number}`): void;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -64,11 +72,30 @@ export class Hud {
     diff.addEventListener('change', () => localStorage.setItem('nv-diff', diff.value));
     const epic = () => diff.value.startsWith('epic');
     const rb = () => diff.value.endsWith('rulebook');
-    click('title-play', () => cb.onStart(epic(), null, rb()));
-    click('title-random', () => cb.onStart(epic(), this.rollSetup(), rb()));
+    const mode = $<HTMLSelectElement>('opt-mode');
+    const fb = $<HTMLInputElement>('opt-finalblow');
+    const savedMode = localStorage.getItem('nv-mode');
+    if (savedMode && [...mode.options].some((o) => o.value === savedMode)) mode.value = savedMode;
+    fb.checked = localStorage.getItem('nv-finalblow') === '1';
+    const syncMode = () => { $('opt-finalblow-wrap').hidden = mode.value === '0'; this.titleLines(); };
+    mode.addEventListener('change', () => { localStorage.setItem('nv-mode', mode.value); syncMode(); });
+    fb.addEventListener('change', () => localStorage.setItem('nv-finalblow', fb.checked ? '1' : '0'));
+    syncMode();
+    const table = (): TableOptions => ({ rivals: Number(mode.value) as 0 | 1 | 2, finalBlow: mode.value !== '0' && fb.checked });
+    click('title-play', () => cb.onStart(epic(), null, rb(), table()));
+    click('title-random', () => cb.onStart(epic(), this.rollSetup(), rb(), table()));
     click('title-custom', () => this.open('modal-setup'));
     click('setup-close', () => this.close('modal-setup'));
-    click('setup-go', () => { this.close('modal-setup'); cb.onStart(epic(), this.customSetup(), rb()); });
+    click('setup-go', () => { this.close('modal-setup'); cb.onStart(epic(), this.customSetup(), rb(), table()); });
+    const ff = $('btn-ff');
+    ff.addEventListener('click', () => { cb.uiSound(); const on = !ff.classList.contains('on'); ff.classList.toggle('on', on); ff.setAttribute('aria-pressed', String(on)); cb.onFastForward(on); });
+    $('scoreboard').addEventListener('click', (e) => {
+      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-seat]');
+      if (!row) return;
+      cb.uiSound();
+      const seat = Number(row.dataset.seat);
+      cb.onDeckList(seat === 0 ? 'victory' : `rival${seat}`);
+    });
     this.fillSetupSelects();
     click('title-howto', () => this.open('modal-howto'));
     click('howto-close', () => this.close('modal-howto'));
@@ -174,9 +201,18 @@ export class Hud {
     $('screen-title').hidden = false;
     const b = Number(localStorage.getItem('nv-best') ?? 0);
     const bh = Number(localStorage.getItem('nv-best-hard') ?? 0);
-    $('best-line').textContent = b || bh ? `Best victory · ${b} pts${bh ? ` · Epic ${bh} pts` : ''}` : '';
-    $('setup-line').textContent = 'First Game: Commander Rime · Poison the Water Supply · Paragon, Nocturne, Valkyr';
+    $('best-line').textContent = b || bh ? `Best solo victory · ${b} pts${bh ? ` · Epic ${bh} pts` : ''}` : '';
+    this.titleLines();
     $('vignette').classList.remove('on');
+    $('scoreboard').hidden = true;
+    $('rival-turn').hidden = true;
+  }
+
+  private titleLines(): void {
+    const rivals = Number($<HTMLSelectElement>('opt-mode').value);
+    $('setup-line').textContent = rivals
+      ? `First Game vs ${rivals} AI rival${rivals > 1 ? 's' : ''}: Commander Rime · Poison the Water Supply · ${rivals + 1} Villain Groups · 5 Heroes. Most VP wins — if evil wins, nobody does.`
+      : 'First Game: Commander Rime · Poison the Water Supply · Paragon, Nocturne, Valkyr';
   }
 
   showPlay(g: GameState): void {
@@ -187,10 +223,41 @@ export class Hud {
     this.buildPips('twist-pips', g.maxTwists);
     $('twist-row').title = `${g.schemeDef.name}: ${g.schemeDef.evilText}`;
     this.lastVP = -1;
+    $('scoreboard').hidden = g.players.length < 2;
+    $('scoreboard').dataset.key = '';
+    $('btn-ff').classList.remove('on');
     this.update(g);
   }
 
-  showEnd(won: boolean, g: GameState, vp: number, best: number): void {
+  /** Multiplayer end screen: podium by VP (rulebook p.2), or "nobody wins" if evil won. */
+  private showStandings(outcome: Outcome, g: GameState): void {
+    const panel = document.querySelector('.panel.end')!;
+    const st = standings(g);
+    const me = st.find((r) => r.seat === 0)!;
+    const winners = st.filter((r) => r.place === 1);
+    const iWon = outcome !== 'lost' && me.place === 1;
+    panel.classList.toggle('win', iWon);
+    panel.classList.toggle('lose', !iWon);
+    $('end-kicker').textContent = `${outcome === 'won' ? 'Mastermind defeated' : outcome === 'tie' ? 'Tie with evil' : 'Evil wins'} · Turn ${g.turn}${g.setup.epic ? ' · Epic' : ''}${g.settings.difficulty === 'rulebook' ? ' · Rulebook' : ''}`;
+    $('end-title').textContent = outcome === 'lost' ? 'Nobody Wins' : iWon ? (winners.length > 1 ? 'Shared Top Spot' : 'You Win!') : `${winners.map((w) => w.name).join(' & ')} Win${winners.length > 1 ? '' : 's'}`;
+    $('end-reason').textContent = outcome === 'lost'
+      ? `${g.lossReason} When evil wins, Victory Points don't count.`
+      : `${outcome === 'won' ? `${g.mastermind.name} is defeated.` : g.lossReason.replace('Stalemate — ', '') + ' Good and evil tie.'} The most Victory Points wins.`;
+    const medal = ['🥇', '🥈', '🥉'];
+    $('end-stats').innerHTML = `<ol class="standings">${st.map((r) => `<li class="${r.seat === 0 ? 'me' : ''}${outcome === 'lost' ? ' void' : ''}">
+      <span class="place">${outcome === 'lost' ? '—' : medal[r.place - 1] ?? r.place}</span>
+      <span class="who">${r.name}</span>
+      <span class="vp"><strong>${r.vp}</strong> VP</span>
+      <span class="detail">${r.villains} Villains · ${r.bystanders} Bystanders · ${r.tactics} Tactics${r.wounds ? ` · ${r.wounds} Wound${r.wounds > 1 ? 's' : ''}` : ''}</span></li>`).join('')}</ol>`;
+    $('screen-end').hidden = false;
+    $('hud-bottom').hidden = true;
+    $('rival-turn').hidden = true;
+    this.closePrompt();
+  }
+
+  showEnd(outcome: Outcome, g: GameState, vp: number, best: number): void {
+    if (g.players.length > 1) { this.showStandings(outcome, g); return; }
+    const won = outcome === 'won';
     const panel = document.querySelector('.panel.end')!;
     panel.classList.toggle('win', won);
     panel.classList.toggle('lose', !won);
@@ -219,13 +286,20 @@ export class Hud {
 
   update(g: GameState): void {
     const set = (id: string, v: string | number) => { const el = $(id); if (el.textContent !== String(v)) el.textContent = String(v); };
+    // The HUD always shows the human's own piles (seat 0), whoever's turn it is.
+    const me = g.players[0];
+    const myTurn = g.cur === 0;
     set('turn-value', g.turn);
-    const vp = totalVP(g);
+    const vp = totalVP(g, 0);
     if (vp !== this.lastVP) { set('vp-value', vp); this.lastVP = vp; }
     set('ko-value', g.ko.length);
-    set('vp-count', `${g.victory.length} card${g.victory.length === 1 ? '' : 's'}`);
-    set('deck-value', g.deck.length);
-    set('discard-value', g.discard.length);
+    set('vp-count', `${me.victory.length} card${me.victory.length === 1 ? '' : 's'}`);
+    set('deck-value', me.deck.length);
+    set('discard-value', me.discard.length);
+    this.updateScoreboard(g);
+    document.body.classList.toggle('rival-turn', !myTurn && g.phase === 'main');
+    $('rival-turn').hidden = myTurn || g.phase !== 'main';
+    if (!myTurn) set('rival-turn-name', `${g.players[g.cur].name} is playing…`);
     if (g.atk !== this.lastAtk) { set('atk-value', g.atk); this.bump('atk-value'); this.lastAtk = g.atk; }
     if (g.rec !== this.lastRec) { set('rec-value', g.rec); this.bump('rec-value'); this.lastRec = g.rec; }
     const pips = (id: string, n: number) => $(id).querySelectorAll('.pip').forEach((p, i) => p.classList.toggle('on', i < n));
@@ -237,14 +311,14 @@ export class Hud {
     set('hope-label', g.hope > 0 ? `Hope ${g.hope}` : g.hope < 0 ? `Fear ${-g.hope}` : 'Hope 0');
     set('scheme-status', g.schemeDef.status?.(g) ?? '');
     pips('tactic-pips', g.tactics.length);
-    const idle = g.phase === 'main' && !g.pending && g.queue.length === 0;
-    const heroes = g.hand.some((c) => c.def.kind === 'hero');
+    const idle = myTurn && g.phase === 'main' && !g.pending && g.queue.length === 0;
+    const heroes = me.hand.some((c) => c.def.kind === 'hero');
     $<HTMLButtonElement>('btn-playall').disabled = !idle || !heroes;
     $<HTMLButtonElement>('btn-end').disabled = !idle;
     $('btn-end').classList.toggle('urge', idle && !heroes && g.atk < 3 && g.rec < 2);
-    const canRec = idle && !g.actedThisTurn && g.hand.some((c) => c.def.kind === 'wound');
+    const canRec = idle && !g.actedThisTurn && me.hand.some((c) => c.def.kind === 'wound');
     $('btn-recover').hidden = !canRec;
-    const sp = specialActions(g).filter((a) => a.enabled || a.id !== 'crime' || g.atk >= 1);
+    const sp = myTurn ? specialActions(g).filter((a) => a.enabled || a.id !== 'crime' || g.atk >= 1) : [];
     const spKey = sp.map((a) => `${a.id}:${a.enabled}:${a.label}`).join('|') + (idle ? '' : '#busy');
     const box = $('specials');
     if (box.dataset.key !== spKey) {
@@ -262,6 +336,34 @@ export class Hud {
       }
     }
     $('log-list').innerHTML = g.log.slice().reverse().map((l) => `<li>${l}</li>`).join('');
+  }
+
+  /** One row per player: name, VP, cards, Wounds; the active player is highlighted. */
+  private updateScoreboard(g: GameState): void {
+    const box = $('scoreboard');
+    if (g.players.length < 2) { box.hidden = true; return; }
+    const st = standings(g);
+    const lead = st[0].vp > 0 ? st.filter((r) => r.place === 1).map((r) => r.seat) : [];
+    const rows = g.players.map((p) => {
+      const r = st.find((x) => x.seat === p.id)!;
+      const style = p.ai ? { hero: 'Hero-minded', balanced: 'Opportunist', hunter: 'VP Hunter' }[p.style] : '';
+      return { p, r, style, active: g.cur === p.id && g.phase === 'main', lead: lead.includes(p.id) };
+    });
+    const key = JSON.stringify(rows.map((x) => [x.r.vp, x.p.hand.length, x.p.deck.length + x.p.discard.length, x.r.wounds, x.active, x.lead]));
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.innerHTML = rows.map(({ p, r, style, active, lead: l }) => `<button type="button" class="seat${active ? ' active' : ''}${p.id === 0 ? ' me' : ''}${l ? ' lead' : ''}" data-seat="${p.id}"
+      title="${p.name}${style ? ` (AI · ${style})` : ''} — ${r.vp} VP · ${p.hand.length} in hand · ${p.deck.length + p.discard.length + p.hand.length + p.played.length} cards owned${r.wounds ? ` · ${r.wounds} Wounds` : ''}. Tap to see their Victory Pile."
+      aria-label="${p.name}: ${r.vp} Victory Points${active ? ', playing now' : ''}">
+      <span class="dot"></span><span class="nm">${p.id === 0 ? 'You' : p.name}</span><strong class="pts">${r.vp}</strong><span class="u">VP</span>${r.wounds ? `<span class="w" aria-hidden="true">✚${r.wounds}</span>` : ''}</button>`).join('');
+  }
+
+  /** Screen position of a player's scoreboard row (where their cards fly to). */
+  seatScreenPos(seat: number): { x: number; y: number } {
+    const el = document.querySelector<HTMLElement>(`#scoreboard [data-seat="${seat}"]`);
+    if (!el || $('scoreboard').hidden) return { x: window.innerWidth - 80, y: 90 };
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
   private bump(id: string): void {
