@@ -1,0 +1,16 @@
+import { chromium } from '@playwright/test';
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-gl=angle','--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type()==='error' && errs.push(m.text()));
+await p.route('**/*.webp', async r => { await new Promise(res => setTimeout(res, 4000)); await r.continue(); });
+const t0 = Date.now();
+await p.goto('http://127.0.0.1:4188/');
+await p.waitForFunction(() => document.getElementById('screen-loading').hidden, null, { timeout: 30000 });
+console.log('title after ms', Date.now() - t0);
+await p.screenshot({ path: process.argv[2] + '/early.png' });
+await p.waitForTimeout(9000);
+await p.click('#title-play').catch(e => console.log('no start btn', e.message.slice(0,80)));
+await p.waitForTimeout(4000);
+await p.screenshot({ path: process.argv[2] + '/late.png' });
+console.log('errors', errs);
+await b.close();

@@ -212,7 +212,9 @@ export class Game {
   }
 
   async boot(): Promise<void> {
-    await Promise.all([loadFonts(), loadCardArt()]);
+    // Fonts are small and shape every label; the painted art streams in afterwards.
+    await loadFonts();
+    void loadCardArt();
     refreshLabels();
     refreshCardTextures();
     // Pre-warm textures for static cards so first frames don't hitch.

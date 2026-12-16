@@ -628,18 +628,48 @@ const ART_URLS = import.meta.glob('../assets/art/*.webp', { eager: true, query: 
 const artImages = new Map<string, HTMLImageElement>();
 
 
+/**
+ * Load the painted art in the background. Cards draw with procedural art until their file arrives;
+ * each arrival redraws that card's texture (batched), so the game never waits on ~27 MB of images.
+ */
 export async function loadCardArt(): Promise<void> {
-  await Promise.all(Object.entries(ART_URLS).map(async ([path, url]) => {
+  const entries = Object.entries(ART_URLS).sort(([a], [b]) => Number(b.endsWith('/card_back.webp')) - Number(a.endsWith('/card_back.webp')));
+  await Promise.all(entries.map(async ([path, url]) => {
     const id = path.slice(path.lastIndexOf('/') + 1, -'.webp'.length);
     const img = new Image();
     img.src = url;
     try {
       await img.decode();
       artImages.set(id, img);
+      queueArtRefresh(id);
     } catch {
       /* missing or broken file: keep the procedural art */
     }
   }));
+}
+
+const pendingArt = new Set<string>();
+let artFlushTimer = 0;
+function queueArtRefresh(id: string): void {
+  pendingArt.add(id);
+  if (!artFlushTimer) artFlushTimer = window.setTimeout(flushArtRefresh, 250);
+}
+function flushArtRefresh(): void {
+  artFlushTimer = 0;
+  for (const id of pendingArt) {
+    if (id === 'card_back') {
+      if (backTex) { backTex.image = toTex(drawCardBack()).image; backTex.needsUpdate = true; }
+      continue;
+    }
+    const def = defCache.get(id);
+    if (!def) continue;
+    const fresh = drawCard(def);
+    canvasCache.set(id, fresh);
+    urlCache.delete(id);
+    const t = texCache.get(id);
+    if (t) { t.image = toTex(fresh).image; t.needsUpdate = true; }
+  }
+  pendingArt.clear();
 }
 
 // ---------------- full card ----------------
