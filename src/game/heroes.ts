@@ -27,7 +27,7 @@ export const HERO_SETS: HeroSet[] = [
       play: (fx) => { if (fx.hopeLevel() >= 2) fx.rec(2); if (fx.power('strength')) fx.confirm('Inspire Hope?', 'Move the track one step toward Hope.', () => fx.hope(1)); } },
     { id: 'pg_gaze', name: 'Solar Gaze', faction: C('ranged'), cost: 5, rec: 0, atk: 3, atkPlus: true, count: 5, rarity: 'common',
       text: 'You get +1 Attack for each other card you played this turn that costs 5 or more.', art: art('broad', 'crest', 'cast', '#ff7a3d', 203, true),
-      play: (fx) => fx.atk(fx.playedCount((d) => d.cost >= 5)) },
+      play: (fx) => fx.atk(fx.playedCount((d, c) => (c.costAs ?? d.cost) >= 5)) },
     { id: 'pg_bulwark', name: 'Steel Bulwark', faction: C('strength'), cost: 6, rec: 0, atk: 4, count: 3, rarity: 'uncommon',
       text: 'Once per turn, if you would gain a Wound, you may reveal this card from your hand to prevent it and rescue a Bystander instead.', art: art('broad', 'crest', 'stand', '#3dff7a', 204, true) },
     { id: 'pg_last', name: 'Last of the Sunborn', faction: C('strength'), cost: 10, rec: 0, atk: 6, atkPlus: true, count: 1, rarity: 'rare',

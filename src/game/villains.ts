@@ -160,7 +160,7 @@ export const HENCHMEN_GROUPS: VillainGroup[] = [
   group('swarm', 'Swarm Troopers', 'Grow stronger as you collect them.', [
     [{ id: 'hx_swarm', name: 'Swarm Trooper', henchman: true, strength: 2, strengthPlus: true, vp: 1, art: a('slim', 'helm', 'stand', '#ffd23d', 473),
       text: 'Gets +1 Attack for each other Swarm Trooper in your Victory Pile. Fight: KO one of your Heroes.',
-      bonus: (g) => g.victory.filter((c) => c.def.id === 'hx_swarm').length, fight: (fx) => fx.koYourHero() }, 10],
+      bonus: (g, self) => g.victory.filter((c) => c.def.id === 'hx_swarm' && c !== self).length, fight: (fx) => fx.koYourHero() }, 10],
   ]),
   group('hunters', 'Hunter Units', 'Relentless androids.', [
     [{ id: 'hx_hunter', name: 'Hunter Unit', henchman: true, strength: 3, vp: 1, art: a('broad', 'drone', 'stand', '#ff3d6d', 474),

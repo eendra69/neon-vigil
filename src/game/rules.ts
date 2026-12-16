@@ -21,6 +21,8 @@ export interface CardInst {
   classAs?: HeroClass;
   /** Team taken on for this turn (Morph copies). */
   teamAs?: Team;
+  /** Cost taken on by a copy effect (Morph) until end of turn. */
+  costAs?: number;
   /** Transformed away this turn: still counts as played, leaves the game at end of turn. */
   gone?: boolean;
   /** Set aside: returns to hand with the next hand. */
@@ -518,6 +520,12 @@ function forcedDiscard(g: GameState, pred: (c: CardInst) => boolean, title: stri
   if (!options.length) onDone?.(null);
 }
 
+/** Put a card into the KO pile from outside the player's own piles (HQ, captured, minion). */
+function toKOPile(g: GameState, c: CardInst): void {
+  g.ko.push(c);
+  if (c.def.kind === 'hero') g.koThisTurn.push(c);
+}
+
 function koCard(g: GameState, c: CardInst): void {
   for (const pile of [g.hand, g.discard, g.played, g.deck, g.victory]) {
     const i = pile.indexOf(c);
@@ -615,7 +623,7 @@ function escape(g: GameState, v: CardInst): void {
         if (!c) return;
         const idx = g.hq.indexOf(c);
         takeFromHQ(g, idx);
-        g.ko.push(c);
+        toKOPile(g, c);
         g.events.push({ type: 'hqKO', uid: c.uid, hqIndex: idx });
         refillHQ(g, idx);
       } });
@@ -1016,6 +1024,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
         if (!c || c.def.kind !== 'hero') return;
         s.classAs = (c.classAs ?? c.def.faction) as HeroClass;
         s.teamAs = teamOf(c);
+        s.costAs = c.costAs ?? c.def.cost;
         g.atk += c.def.atk; g.rec += c.def.rec;
         note(g, `Morph copies ${c.def.name}.`);
         if (c.def.play) c.def.play(makeFx(g, s), s);
@@ -1125,7 +1134,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
       for (const h of s.captured.filter((c) => c.def.kind === 'hero')) {
         s.captured.splice(s.captured.indexOf(h), 1);
         choose(h.def.name, 'KO the captured Hero, or gain it?', [{ id: 'gain', label: 'Gain it' }, { id: 'ko', label: 'KO it' }], (id) => {
-          if (id === 'ko') { g.ko.push(h); g.events.push({ type: 'ko', uid: h.uid }); } else g.discard.push(h);
+          if (id === 'ko') { toKOPile(g, h); g.events.push({ type: 'ko', uid: h.uid }); } else g.discard.push(h);
         });
       }
     },
@@ -1390,7 +1399,7 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
     laborDue: (n) => { g.laborDue = n; note(g, `A new Trial: spend ${n} Recruit or Attack this turn (Special → Complete Trial).`); },
     biovaultTwist: (card) => {
       if (g.city[BANK]) {
-        for (let i = 0; i < 5; i += 1) { const c = g.hq[i]; if (c) { takeFromHQ(g, i); g.ko.push(c); g.events.push({ type: 'hqKO', uid: c.uid, hqIndex: i }); } }
+        for (let i = 0; i < 5; i += 1) { const c = g.hq[i]; if (c) { takeFromHQ(g, i); toKOPile(g, c); g.events.push({ type: 'hqKO', uid: c.uid, hqIndex: i }); } }
         for (let i = 0; i < 5; i += 1) refillHQ(g, i);
         note(g, 'A Villain holds the Bank — every HQ Hero is infected and KO\'d.');
         return;
@@ -1593,7 +1602,7 @@ export function fightMinion(g: GameState): boolean {
     g.stats.defeated += 1;
     g.events.push({ type: 'defeat', uid: m.uid, cityIndex: -1 });
     ask(g, { title: m.def.name, detail: 'KO this card, or gain it as a Hero?', options: [], choices: [{ id: 'gain', label: 'Gain it' }, { id: 'ko', label: 'KO it' }], optional: false,
-      onPick: () => {}, onChoice: (id) => { if (id === 'ko') g.ko.push(m); else g.discard.push(m); } });
+      onPick: () => {}, onChoice: (id) => { if (id === 'ko') toKOPile(g, m); else g.discard.push(m); } });
     afterFight(g);
   });
   run(g);
@@ -1758,6 +1767,7 @@ export function endTurn(g: GameState): boolean {
       for (const c of g.played.splice(0)) {
         c.classAs = undefined;
         c.teamAs = undefined;
+        c.costAs = undefined;
         if (c.gone) { c.gone = false; g.removed.push(c); } else if (c.aside) { c.aside = false; back.push(c); } else g.discard.push(c);
       }
       g.discard.push(...g.hand.splice(0));

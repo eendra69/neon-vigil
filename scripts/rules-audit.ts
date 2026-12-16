@@ -276,6 +276,34 @@ check('Solo setup: 1 Bystander, 5 Strikes, 2 Henchmen in deck, 2 more in the cit
   return (n('strike') === 5 && n('hx_goons') === 4 && n('bystander') === 1) || `strikes ${n('strike')} goons ${n('hx_goons')} bystanders ${n('bystander')}`;
 });
 
+// ── Card-text conditions (full card audit) ──────────────────────────────────
+check('Cudgel Swing: a Hero KO\'d from the HQ by an escape counts as "entered the KO pile this turn"', () => {
+  const g = fresh();
+  g.city = [mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons'), mk(g, 'hx_goons')];
+  endAndStart(g);
+  const hqKOd = g.koThisTurn.filter((c) => c.def.kind === 'hero').length;
+  if (!hqKOd) return 'no HQ Hero was recorded as KO\'d this turn';
+  const mace = mk(g, 'tl_mace'); g.hand.push(mace);
+  const before = g.atk; playCard(g, mace.uid); settle(g);
+  return g.atk - before === 4 || `Cudgel Swing gave +${g.atk - before}, expected +4`;
+});
+check('Swarm Trooper counts only OTHER Swarm Troopers in your Victory Pile (Raid the Lair)', () => {
+  const g = fresh();
+  const a = mk(g, 'hx_swarm'); const b = mk(g, 'hx_swarm');
+  g.victory = [a, b];
+  const s = villainStrength(g, a, -1);
+  return s === 3 || `strength ${s}, expected 3 (2 + 1 other)`;
+});
+check('Morph takes on the copied Hero\'s cost (Solar Gaze counts costs 5+, rulebook p.16)', () => {
+  const g = fresh();
+  const morph = mk(g, 'mm_morph'); const gaze = mk(g, 'pg_gaze');
+  g.hand.push(morph, gaze);
+  playCard(g, g.hand[0].uid); settle(g);
+  playCard(g, morph.uid); settle(g);
+  const before = g.atk; playCard(g, gaze.uid); settle(g);
+  return g.atk - before === 3 || `Solar Gaze gave +${g.atk - before}, expected +3 (Morph copied a 0-cost card)`;
+});
+
 // ── a few hundred bot turns must never break these invariants ────────────────
 check('Invariant over 300 games: Wounds gained never exceed the 30-card Wound Deck', () => {
   for (let s = 1; s <= 300; s += 1) {
