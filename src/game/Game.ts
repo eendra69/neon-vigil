@@ -1402,7 +1402,8 @@ export class Game {
     }
     if (t.kind === 'mastermind') {
       const adj = g.settings.mods?.mmStrength ?? 0;
-      note = `${mastermindBlocked(g) ? `${mastermindBlocked(g)} · ` : ''}Strength ${mastermindStrength(g)}${adj ? ` (Normal difficulty ${adj})` : ''} · ${g.tactics.length} tactic${g.tactics.length === 1 ? '' : 's'} left${g.mastermindHostages.length ? ` · ${g.mastermindHostages.length} hostage(s)` : ''}`;
+      const mmBonus = g.mastermind.bonus?.(g) ?? 0;
+      note = `${mastermindBlocked(g) ? `${mastermindBlocked(g)} · ` : ''}Strength ${mastermindStrength(g)} = ${[`${g.mastermind.strength} printed`, ...(mmBonus ? [`${mmBonus > 0 ? '+' : '−'}${Math.abs(mmBonus)} from its ability`] : []), ...(adj ? [`${adj > 0 ? '+' : '−'}${Math.abs(adj)} Normal difficulty`] : [])].join(' ')} · ${g.tactics.length} tactic${g.tactics.length === 1 ? '' : 's'} left${g.mastermindHostages.length ? ` · ${g.mastermindHostages.length} hostage(s)` : ''}`;
       action = canFightMastermind(g) ? 'Fight' : null;
     }
     if (t.kind === 'scheme') note = `Twists: ${g.twists} / ${g.maxTwists}${g.schemeDef.status ? ` · ${g.schemeDef.status(g)}` : ''}`;
