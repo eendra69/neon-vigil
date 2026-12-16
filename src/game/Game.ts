@@ -13,15 +13,15 @@ import { ComicFx } from '../render/ComicFx';
 import { backTexture, loadCardArt, loadFonts, refreshCardTextures, setMaxAnisotropy, cardTexture, setCardTextureScale } from '../render/CardArt';
 import { Hud, type Inspectable } from '../ui/Hud';
 import {
-  CITY_NAMES, FACTION_INFO, TEAM_INFO, SIDEKICK, SUPPORT, STRIKE, TWIST, cardCost, type CardDef,
+  CITY_NAMES, FACTION_INFO, TOKEN_INFO, SIDEKICK, SUPPORT, STRIKE, TWIST, cardCost, type CardDef,
 } from './cards';
 import { mastermind as mastermindDef, scheme as schemeDef } from './masterminds';
-import { heroSet } from './heroes';
+import { HEROES_BY_ID, heroSet } from './heroes';
 import {
   botStep, canFightMastermind, canFightMinion, canFightVillain, canRecover, canRecruitHQ, doSpecial, drainEvents, endTurn,
   fightBudget, fightMastermind, fightMinion, fightVillain, mastermindBlocked, mastermindStrength, newGame, playAll, playCard,
   randomSetup, recover, recruitBudget, recruitHQ, recruitSidekick, recruitSupport, resolveChoice, resolvePrompt, shieldsLeft, soloScore,
-  debugAddToHand, teamTriggers, totalVP, unfreeze, unfreezeCost, villainStrength,
+  debugAddToHand, teamTriggers, powerTriggers, totalVP, unfreeze, unfreezeCost, villainStrength,
   type CardInst, type GameEvent, type GameState, type Setup,
 } from './rules';
 
@@ -413,11 +413,16 @@ export class Game {
     if (this.g) this.reconcile(true);
   }
 
-  private handPlacement(i: number, n: number, lift = 0): Placement {
+  private handSpacing(n: number): number {
     const m = this.m;
     const reserve = m.portrait ? 12 : Math.min(330, m.W * 0.25);
     const avail = Math.max(m.cw * 2, m.W - reserve * 2);
-    const spacing = n > 1 ? Math.min(m.cw * 0.96, (avail - m.cw) / (n - 1)) : 0;
+    return n > 1 ? Math.min(m.cw * 0.96, (avail - m.cw) / (n - 1)) : 0;
+  }
+
+  private handPlacement(i: number, n: number, lift = 0): Placement {
+    const m = this.m;
+    const spacing = this.handSpacing(n);
     const total = spacing * (n - 1);
     const x = m.W / 2 - total / 2 + spacing * i;
     const t = n > 1 ? i / (n - 1) - 0.5 : 0;
@@ -900,11 +905,14 @@ export class Game {
         this.at(d, () => { v.group.visible = true; v.path([{ ...this.handPlacement(i, n), dur: 0.38, arc: 40, ease: 'out' }]); });
       } else v.goTo(target, 0.28);
       v.group.renderOrder = 10 + i;
-      const trig = teamTriggers(g, c);
+      const trig = powerTriggers(g, c);
       const hot = trig.find((t) => t.active);
       v.glowTarget = canAct && c.def.kind === 'hero' ? (hot ? 1.4 : 0.7) : 0;
-      v.glowUniforms.uColor.value.set(hot ? TEAM_INFO[hot.team].color : c.def.kind === 'hero' ? FACTION_INFO[c.def.faction].color : '#ff2d2d');
-      this.updateBadge(v, c.uid, trig.map((t) => this.teamChip(t.team, t.active)), 0.78);
+      v.glowUniforms.uColor.value.set(hot ? TOKEN_INFO[hot.key].color : c.def.kind === 'hero' ? FACTION_INFO[c.def.faction].color : '#ff2d2d');
+      // Hand cards overlap: keep the chip inside this card's uncovered left strip, over the top of the art.
+      const vis = i === n - 1 || n < 2 ? 1 : Math.min(1, this.handSpacing(n) / m.cw);
+      const bw = Math.min(0.9, Math.max(0.42, vis - 0.06));
+      this.updateBadge(v, c.uid, trig.map((t) => this.powerChip(t.key, t.active)), 0.3, { x: -0.5 + 0.03 + bw / 2, w: bw });
     });
 
     // played
@@ -1015,15 +1023,22 @@ export class Game {
   }
 
   /** Team-trigger chip for a hand card: bright in the team colour once the trigger is met this turn, dim until then. */
-  private teamChip(team: keyof typeof TEAM_INFO, active: boolean): Chip {
-    const info = TEAM_INFO[team];
-    const short = { aegis: 'AEGIS', ascendant: 'ASCEND', owls: 'OWLS', occult: 'OCCULT', patrol: 'PATROL' }[team];
+  private powerChip(key: keyof typeof TOKEN_INFO, active: boolean): Chip {
+    const info = TOKEN_INFO[key];
+    const short: Record<string, string> = {
+      aegis: 'AEGIS', ascendant: 'ASCEND', owls: 'OWLS', occult: 'OCCULT', patrol: 'PATROL',
+      strength: 'STR', instinct: 'INST', covert: 'COVERT', tech: 'TECH', ranged: 'RANGED',
+    };
     return active
-      ? { text: `● ${short}`, color: info.color, bg: info.dark }
-      : { text: `○ ${short}`, color: 'rgba(225,232,244,0.9)', bg: 'rgba(12,14,22,0.9)' };
+      ? { text: `● ${short[key] ?? key.toUpperCase()}`, color: info.color, bg: info.dark }
+      : { text: `○ ${short[key] ?? key.toUpperCase()}`, color: 'rgba(225,232,244,0.9)', bg: 'rgba(12,14,22,0.9)' };
   }
 
-  private updateBadge(v: CardView, uid: number, chips: Chip[], y = 0.62): void {
+  /**
+   * Chip badge on a card. Default: one row centred above the card. With `strip`, chips stack
+   * vertically inside the card's visible left strip (hand cards overlap their right neighbour).
+   */
+  private updateBadge(v: CardView, uid: number, chips: Chip[], y = 0.62, strip?: { x: number; w: number }): void {
     const key = chips.map((c) => c.text).join('|');
     let b = this.badgeSprites.get(uid);
     if (!key) {
@@ -1039,32 +1054,41 @@ export class Game {
       b = { sprite, key: '' };
       this.badgeSprites.set(uid, b);
     }
+    const shown = chips.slice(0, 2);
+    const stacked = !!strip;
     b.sprite.visible = true;
-    b.sprite.position.y = y;
-    if (b.key !== key) {
-      b.key = key;
-      const tkey = chips.map((c) => `${c.text}/${c.color}`).join('|');
+    if (strip) {
+      b.sprite.position.set(strip.x, y, 0.35);
+      b.sprite.scale.set(strip.w, (strip.w * 100 / 288) * shown.length, 1);
+    } else {
+      b.sprite.position.set(0, y, 0.35);
+      b.sprite.scale.set(0.95, 0.33, 1);
+    }
+    const fullKey = `${stacked ? 'v' : 'h'}:${key}`;
+    if (b.key !== fullKey) {
+      b.key = fullKey;
+      const tkey = `${stacked ? 'v' : 'h'}:` + chips.map((c) => `${c.text}/${c.color}`).join('|');
       let t = this.badgeTex.get(tkey);
       if (!t) {
         const cv = document.createElement('canvas');
         cv.width = 288;
-        cv.height = 100;
+        cv.height = stacked ? 100 * shown.length : 100;
         const x = cv.getContext('2d')!;
         x.font = '800 46px Oxanium, sans-serif';
         x.textBaseline = 'middle';
         x.textAlign = 'center';
-        const shown = chips.slice(0, 2);
-        const w = shown.length === 1 ? 200 : 136;
-        let cx = (288 - (shown.length * w + (shown.length - 1) * 8)) / 2;
-        for (const c of shown) {
+        const w = stacked ? 272 : shown.length === 1 ? 200 : 136;
+        let cx = stacked ? 8 : (288 - (shown.length * w + (shown.length - 1) * 8)) / 2;
+        shown.forEach((c, i) => {
+          const top = stacked ? 100 * i + 10 : 12;
           x.fillStyle = c.bg;
           x.strokeStyle = c.color;
           x.lineWidth = 4;
-          x.beginPath(); x.roundRect(cx, 12, w, 76, 12); x.fill(); x.stroke();
+          x.beginPath(); x.roundRect(cx, top, w, stacked ? 80 : 76, 12); x.fill(); x.stroke();
           x.fillStyle = c.color;
-          x.fillText(c.text, cx + w / 2, 52, w - 16);
-          cx += w + 8;
-        }
+          x.fillText(c.text, cx + w / 2, top + 40, w - 16);
+          if (!stacked) cx += w + 8;
+        });
         t = new THREE.CanvasTexture(cv);
         t.colorSpace = THREE.SRGBColorSpace;
         this.badgeTex.set(tkey, t);
@@ -1621,8 +1645,17 @@ export class Game {
         this.hud.update(g);
         return true;
       },
+      addToHand: (ids: string[]) => {
+        const g = this.g;
+        if (!g || this.screen !== 'play') return false;
+        for (const id of ids) { const d = HEROES_BY_ID.get(id); if (d) debugAddToHand(g, d); }
+        this.reconcile(true);
+        this.hud.update(g);
+        return true;
+      },
       handInfo: () => (this.g?.hand ?? []).map((c) => ({
         name: c.def.name, team: c.def.kind === 'hero' ? c.def.team : null, triggers: this.g ? teamTriggers(this.g, c) : [],
+        powers: this.g ? powerTriggers(this.g, c) : [],
       })),
       act: (name: string, arg?: number) => {
         const g = this.g;

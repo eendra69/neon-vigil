@@ -47,6 +47,8 @@ interface ThreeGameTestHooks {
   /** Fire one named effect in place (freeze, thaw, burn, dust, shield, power, ko) for visual QA. */
   fxDemo?(name: string): boolean;
   act?(name: string, arg?: number): unknown;
+  /** Debug: add hero cards by id to the hand (for badge QA). */
+  addToHand?(ids: string[]): boolean;
   screenPos?(what: string, index?: number): { x: number; y: number } | null;
 }
 

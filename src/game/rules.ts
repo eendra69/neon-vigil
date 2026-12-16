@@ -1,7 +1,7 @@
 // Neon Vigil rules engine — solo mode per the supplied rulebook, with the full core-set card
 // mechanics (Hope/Fear, Transform, Fight Crime, Schemes, Masterminds) reimplemented.
 import {
-  BYSTANDER, CLASSES, SIDEKICK, SPECIAL_BYSTANDERS, STARTERS, STRIKE, SUPPORT, TWIST, WOUND, BANK, BRIDGE, STREETS, CITY_NAMES, TEAM_INFO,
+  BYSTANDER, CLASSES, SIDEKICK, SPECIAL_BYSTANDERS, STARTERS, STRIKE, SUPPORT, TWIST, WOUND, BANK, BRIDGE, STREETS, CITY_NAMES, TEAM_INFO, FACTION_INFO,
   type CardDef, type Faction, type HeroClass, type HeroDef, type MastermindDef, type SchemeDef, type SimpleDef, type Team, type VillainDef,
   cardCost, hasAttackIcon, hasRecruitIcon, plainText,
 } from './cards';
@@ -436,6 +436,21 @@ export function teamTriggers(g: GameState, c: CardInst): { team: Team; active: b
     const need = m[2] ? 2 : 1;
     const have = g.played.filter((p) => p !== c && p.def.kind === 'hero' && teamOf(p) === t).length;
     out.push({ team: t, active: have >= need });
+  }
+  return out;
+}
+
+/** Every [class]: and [team]: superpower on a hero, and whether it would fire if played now. */
+export function powerTriggers(g: GameState, c: CardInst): { key: Faction | Team; kind: 'class' | 'team'; active: boolean }[] {
+  if (c.def.kind !== 'hero') return [];
+  const out: { key: Faction | Team; kind: 'class' | 'team'; active: boolean }[] = [];
+  for (const m of c.def.text.matchAll(/\[(\w+)\](?:\[(\w+)\])?:/g)) {
+    const key = m[1];
+    const kind = key in TEAM_INFO ? 'team' : key in FACTION_INFO && key !== 'basic' ? 'class' : null;
+    if (!kind || out.some((o) => o.key === key)) continue;
+    const need = m[2] ? 2 : 1;
+    const have = g.played.filter((p) => p !== c && p.def.kind === 'hero' && (isClass(p, key as Faction) || teamOf(p) === key)).length;
+    out.push({ key: key as Faction | Team, kind, active: !g.blankNext && have >= need });
   }
   return out;
 }
