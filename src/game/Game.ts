@@ -6,7 +6,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Loop } from '../core/Loop';
 import { createRenderer } from '../core/Renderer';
 import { AudioSystem } from '../systems/AudioSystem';
-import { Environment, createPad, labelTexture, refreshLabels, type Pad } from '../render/Environment';
+import { Environment, countBadge, createPad, refreshLabels, type Pad } from '../render/Environment';
 import { CardView, CARD_H, CARD_W, type Placement } from '../render/CardView';
 import { Fx } from '../render/Fx';
 import { ComicFx } from '../render/ComicFx';
@@ -100,7 +100,7 @@ export class Game {
   private g: GameState | null = null;
   private views = new Map<number, CardView>();
   private staticViews: Record<'mastermind' | 'scheme' | 'support' | 'sidekick', CardView>;
-  private stacks: Record<'villainDeck' | 'heroDeck', { mesh: THREE.Mesh; label: THREE.Mesh; count: number }>;
+  private stacks: Record<'villainDeck' | 'heroDeck', ReturnType<Game['makeStack']>>;
   private cityPads: Pad[] = [];
   private hqPads: Pad[] = [];
   private miscPads: Pad[] = [];
@@ -199,7 +199,7 @@ export class Game {
       support: this.makeStatic(-3, SUPPORT),
       sidekick: this.makeStatic(-4, SIDEKICK),
     };
-    this.stacks = { villainDeck: this.makeStack('#ff2d55', 'Villains'), heroDeck: this.makeStack('#2fe0ff', 'Heroes') };
+    this.stacks = { villainDeck: this.makeStack('#ff5c7a', 'Villains'), heroDeck: this.makeStack('#5ce6ff', 'Heroes') };
     for (let i = 0; i < 5; i += 1) {
       const p = createPad('#ff3d5a', CITY_NAMES[i], i === 0 ? 'entry' : i === 4 ? 'escape' : '');
       this.cityPads.push(p);
@@ -262,18 +262,20 @@ export class Game {
     return v;
   }
 
-  private makeStack(color: string, _label: string): { mesh: THREE.Mesh; label: THREE.Mesh; count: number } {
+  private makeStack(color: string, label: string): { mesh: THREE.Mesh; label: THREE.Mesh; badge: ReturnType<typeof countBadge>; count: number } {
     const side = new THREE.MeshStandardMaterial({ color: '#d8dde8', roughness: 0.8 });
     const top = new THREE.MeshStandardMaterial({ map: backTexture(), emissiveMap: backTexture(), emissive: new THREE.Color(0.45, 0.45, 0.45), roughness: 0.4, metalness: 0.2 });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(CARD_W * 0.98, 1, CARD_H * 0.98), [side, side, top, side, side, side]);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.24), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
-    label.rotation.x = -Math.PI / 2;
-    mesh.add(label);
+    // A comic count sticker on the lower part of the pile's top card, clear of the emblem.
+    const badge = countBadge(label, color);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W * 0.92, CARD_W * 0.92 * 160 / 384), new THREE.MeshBasicMaterial({ map: badge.texture, transparent: true, depthWrite: false, toneMapped: false }));
+    plane.rotation.x = -Math.PI / 2;
+    plane.renderOrder = 5;
+    mesh.add(plane);
     this.scene.add(mesh);
-    void color;
-    return { mesh, label, count: -1 };
+    return { mesh, label: plane, badge, count: -1 };
   }
 
   private setStack(key: 'villainDeck' | 'heroDeck', count: number, slot: Slot): void {
@@ -284,13 +286,11 @@ export class Game {
     st.mesh.visible = count > 0 && this.screen !== 'title';
     if (st.count !== count) {
       st.count = count;
-      const m = st.label.material as THREE.MeshBasicMaterial;
-      m.map?.dispose();
-      m.map = labelTexture(String(count), key === 'villainDeck' ? '#ff6d8a' : '#7aefff', '', false);
-      m.needsUpdate = true;
+      st.badge.set(count);
     }
-    st.label.position.set(0, 0.5 + 0.02 / h, 0);
-    st.label.scale.set(1, 1 / h, 1);
+    st.label.position.set(0, 0.5 + 0.02 / h, CARD_H * 0.27);
+    // the sticker lies flat in the pile's xz plane, so the pile's height scale never distorts it
+    st.label.scale.set(1, 1, 1);
   }
 
   // ---------------------------------------------------------------- layout / camera

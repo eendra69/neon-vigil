@@ -121,6 +121,44 @@ export function labelTexture(text: string, color: string, sub = '', cache = true
   return t;
 }
 
+/**
+ * Comic count sticker for a deck pile: paper pill, thick ink outline, offset shadow,
+ * a coloured tab with the pile's name and a big ink number. One canvas per pile, redrawn in place.
+ */
+export function countBadge(tab: string, color: string): { texture: THREE.CanvasTexture; set(n: number): void } {
+  const c = document.createElement('canvas');
+  c.width = 384;
+  c.height = 160;
+  const x = c.getContext('2d')!;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  let value = 0;
+  const pill = (px: number, py: number, w: number, h: number, r: number) => { x.beginPath(); x.roundRect(px, py, w, h, r); };
+  const paint = () => {
+    x.clearRect(0, 0, c.width, c.height);
+    // drop shadow, then paper body with ink outline
+    x.fillStyle = INK; pill(20, 26, 352, 124, 26); x.fill();
+    x.fillStyle = '#fffaf0'; pill(8, 14, 352, 124, 26); x.fill();
+    x.lineWidth = 10; x.strokeStyle = INK; x.stroke();
+    // coloured name tab on the left
+    x.save(); pill(8, 14, 352, 124, 26); x.clip();
+    x.fillStyle = color; x.fillRect(8, 14, 150, 124);
+    x.restore();
+    x.beginPath(); x.moveTo(158, 14); x.lineTo(158, 138); x.lineWidth = 8; x.strokeStyle = INK; x.stroke();
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = INK; x.font = `40px ${HEAD}`;
+    x.fillText(tab.toUpperCase(), 83, 78, 136);
+    // the count
+    x.font = `104px ${HEAD}`;
+    x.fillStyle = INK;
+    x.fillText(String(value), 262, 84, 180);
+    t.needsUpdate = true;
+  };
+  labelRedraws.push(paint);
+  return { texture: t, set(n: number) { if (n !== value || n === 0) { value = n; paint(); } } };
+}
+
 const padVert = /* glsl */ `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `;
 const padFrag = /* glsl */ `
   varying vec2 vUv; uniform vec3 uColor; uniform float uTime; uniform float uAlert; uniform float uActive;
