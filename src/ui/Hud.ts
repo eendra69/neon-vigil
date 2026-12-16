@@ -21,7 +21,7 @@ export interface HudCallbacks {
   onMotion(reduced: boolean): void;
   onInspectAction(target: unknown): void;
   uiSound(): void;
-  onDeckList(which: 'deck' | 'discard' | 'escaped' | 'victory'): void;
+  onDeckList(which: 'deck' | 'discard' | 'escaped' | 'victory' | 'ko'): void;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -87,6 +87,7 @@ export class Hud {
     click('btn-deck', () => cb.onDeckList('deck'));
     click('btn-discard', () => cb.onDeckList('discard'));
     click('btn-victory', () => cb.onDeckList('victory'));
+    click('btn-ko', () => cb.onDeckList('ko'));
     click('btn-sound', () => {
       this.muted = !this.muted;
       $('btn-sound').classList.toggle('off', this.muted);
@@ -221,6 +222,7 @@ export class Hud {
     set('turn-value', g.turn);
     const vp = totalVP(g);
     if (vp !== this.lastVP) { set('vp-value', vp); this.lastVP = vp; }
+    set('ko-value', g.ko.length);
     set('vp-count', `${g.victory.length} card${g.victory.length === 1 ? '' : 's'}`);
     set('deck-value', g.deck.length);
     set('discard-value', g.discard.length);
@@ -364,26 +366,72 @@ export class Hud {
     this.open('modal-list');
   }
 
-  list(title: string, items: Inspectable[]): void {
+  /**
+   * Card list modal. `opts.tabs` adds a pile switcher, `opts.summary` a line of counts,
+   * and `opts.sections` groups the cards under headings (e.g. who holds them).
+   */
+  list(title: string, items: Inspectable[], opts: {
+    tabs?: { id: string; label: string; active: boolean }[]; onTab?: (id: string) => void;
+    summary?: string; sections?: { heading: string; items: Inspectable[] }[]; empty?: string;
+  } = {}): void {
     $('list-title').textContent = title;
     const body = $('list-body');
     body.innerHTML = '';
-    if (!items.length) body.innerHTML = '<p>Empty.</p>';
-    const grid = document.createElement('div');
-    grid.className = 'card-grid';
-    const counts = new Map<string, { def: CardDef; n: number }>();
-    for (const it of items) {
-      const e = counts.get(it.def.id);
-      if (e) e.n += 1; else counts.set(it.def.id, { def: it.def, n: 1 });
+    if (opts.tabs) {
+      const bar = document.createElement('div');
+      bar.className = 'pile-tabs';
+      bar.setAttribute('role', 'tablist');
+      for (const t of opts.tabs) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(t.active));
+        b.className = t.active ? 'on' : '';
+        b.textContent = t.label;
+        b.addEventListener('click', () => { if (!t.active) { this.cb.uiSound(); opts.onTab?.(t.id); } });
+        bar.appendChild(b);
+      }
+      body.appendChild(bar);
     }
-    for (const { def, n } of counts.values()) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.innerHTML = `<img alt="${def.name}" src="${cardImageURL(def)}" />${n > 1 ? `<span class="tag">×${n}</span>` : ''}`;
-      b.addEventListener('click', () => this.inspect({ def }, null));
-      grid.appendChild(b);
+    if (opts.summary) {
+      const p = document.createElement('p');
+      p.className = 'pile-summary';
+      p.textContent = opts.summary;
+      body.appendChild(p);
     }
-    body.appendChild(grid);
+    const sections = opts.sections ?? [{ heading: '', items }];
+    const scroll = document.createElement('div');
+    scroll.className = 'pile-scroll';
+    if (!sections.some((sec) => sec.items.length)) {
+      const p = document.createElement('p');
+      p.textContent = opts.empty ?? 'Empty.';
+      scroll.appendChild(p);
+    }
+    for (const sec of sections) {
+      if (!sec.items.length) continue;
+      if (sec.heading) {
+        const h = document.createElement('h3');
+        h.className = 'pile-heading';
+        h.textContent = sec.heading;
+        scroll.appendChild(h);
+      }
+      const grid = document.createElement('div');
+      grid.className = 'card-grid';
+      const counts = new Map<string, { def: CardDef; n: number }>();
+      for (const it of sec.items) {
+        const e = counts.get(it.def.id);
+        if (e) e.n += 1; else counts.set(it.def.id, { def: it.def, n: 1 });
+      }
+      for (const { def, n } of counts.values()) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.innerHTML = `<img alt="${def.name}" src="${cardImageURL(def)}" />${n > 1 ? `<span class="tag">×${n}</span>` : ''}`;
+        b.addEventListener('click', () => this.inspect({ def }, null));
+        grid.appendChild(b);
+      }
+      scroll.appendChild(grid);
+    }
+    body.appendChild(scroll);
     this.open('modal-list');
   }
 

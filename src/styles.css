@@ -382,3 +382,14 @@ button.vp { font: inherit; color: inherit; background: none; border: 0; padding:
 button.vp:hover, button.vp:focus-visible { background: rgba(106, 47, 208, 0.1); outline: 2px solid #6a2fd0; outline-offset: 0; }
 button.vp:active { transform: translateY(1px); }
 .vp-count { flex-basis: 100%; text-align: right; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; line-height: 1; }
+
+/* KO pile button + the pile switcher in the list modal */
+.pile .pile-ico.ko { border-color: #d0203a; background: repeating-linear-gradient(-45deg, rgba(208, 32, 58, 0.18) 0 3px, transparent 3px 6px); box-shadow: 2px 2px 0 rgba(208, 32, 58, 0.35); }
+.pile-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.pile-tabs button { font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 6px 10px; min-height: 36px; border-radius: 8px; border: 2px solid #1a1a2a; background: #fff; color: #1a1a2a; cursor: pointer; }
+.pile-tabs button.on { background: #1a1a2a; color: #fff; }
+.pile-tabs button:focus-visible { outline: 3px solid #6a2fd0; outline-offset: 1px; }
+.pile-summary { margin: 0 0 8px; font-size: 13px; opacity: 0.85; }
+.pile-scroll { max-height: 56vh; overflow: auto; }
+.pile-scroll .card-grid { max-height: none; overflow: visible; }
+.pile-heading { margin: 10px 0 4px; font-size: 14px; letter-spacing: 0.03em; }

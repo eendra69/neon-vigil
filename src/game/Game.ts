@@ -1411,12 +1411,48 @@ export class Game {
     this.hud.inspect(this.inspectable(def), action ? { label: action, target: t } : null, note);
   }
 
-  private showPile(which: 'deck' | 'discard' | 'escaped' | 'victory'): void {
+  private showPile(which: 'deck' | 'discard' | 'escaped' | 'victory' | 'ko' | 'held'): void {
     const g = this.g;
     if (!g) return;
-    const pile = which === 'deck' ? [...g.deck].sort((a, b) => a.def.name.localeCompare(b.def.name)) : which === 'discard' ? g.discard : which === 'escaped' ? g.escaped : g.victory;
-    const title = { deck: `Draw pile (${pile.length}) — order hidden`, discard: `Discard pile (${pile.length})`, escaped: `Escaped (${pile.length})`, victory: `Victory pile (${pile.length})` }[which];
-    this.hud.list(title, pile.map((c) => this.inspectable(c.def)));
+    const ins = (cards: CardInst[]) => cards.map((c) => this.inspectable(c.def));
+    const held: { heading: string; items: Inspectable[] }[] = [];
+    g.city.forEach((v, i) => { if (v && v.captured.length) held.push({ heading: `Held by ${v.def.name} (${CITY_NAMES[i]})`, items: ins(v.captured) }); });
+    if (g.mastermindHostages.length) held.push({ heading: `Held by ${g.mastermind.name}`, items: ins(g.mastermindHostages) });
+    if (g.minions.length) held.push({ heading: `Next to ${g.mastermind.name} — fight from the top (last card first)`, items: ins([...g.minions].reverse()) });
+    const heldN = held.reduce((n, h) => n + h.items.length, 0);
+    const tabs = [
+      { id: 'deck', label: `Deck ${g.deck.length}` }, { id: 'discard', label: `Discard ${g.discard.length}` },
+      { id: 'victory', label: `Victory ${g.victory.length}` }, { id: 'ko', label: `KO ${g.ko.length}` },
+      { id: 'escaped', label: `Escape ${g.escaped.length}` }, { id: 'held', label: `Held by villains ${heldN}` },
+    ].map((t) => ({ ...t, active: t.id === which }));
+    const strikes = g.ko.filter((c) => c.def.kind === 'strike').length;
+    const summary = [
+      `Villain Deck ${g.villainDeck.length}`, `Hero Deck ${g.heroDeck.length}`, `Bystander Deck ${g.bystanderDeck.length}`, `Wound Deck ${g.woundsLeft}`,
+      `Sidekicks ${g.sidekickLeft}`, `Support ${g.supportLeft}`,
+      ...(g.scheme.insurgents.length ? [`Insurgent Deck ${g.scheme.insurgents.length}`] : []),
+      `Master Strikes face up ${strikes}`,
+      ...(g.scheme.aside ? [`Set aside: ${g.scheme.aside.def.name}`] : []),
+    ].join(' · ');
+    const opts = { tabs, onTab: (id: string) => this.showPile(id as typeof which), summary };
+    switch (which) {
+      case 'deck': this.hud.list(`Draw pile (${g.deck.length}) — order hidden`, ins([...g.deck].sort((a, b) => a.def.name.localeCompare(b.def.name))), opts); return;
+      case 'discard': this.hud.list(`Discard pile (${g.discard.length})`, ins(g.discard), opts); return;
+      case 'victory': this.hud.list(`Victory Pile (${g.victory.length})`, ins(g.victory), opts); return;
+      case 'escaped': this.hud.list(`Escape Pile (${g.escaped.length})`, ins(g.escaped), opts); return;
+      case 'ko': {
+        const kinds: [string, (c: CardInst) => boolean][] = [
+          ['Heroes', (c) => c.def.kind === 'hero'], ['Master Strikes (face up)', (c) => c.def.kind === 'strike'],
+          ['Bystanders', (c) => c.def.kind === 'bystander'], ['Scheme Twists', (c) => c.def.kind === 'twist'],
+          ['Wounds', (c) => c.def.kind === 'wound'],
+          ['Other', (c) => !['hero', 'strike', 'bystander', 'twist', 'wound'].includes(c.def.kind)],
+        ];
+        const sections = kinds.map(([h, f]) => ({ heading: `${h} (${g.ko.filter(f).length})`, items: ins(g.ko.filter(f)) }));
+        if (g.koThisTurn.length) sections.unshift({ heading: `Heroes KO'd this turn (${g.koThisTurn.length})`, items: ins(g.koThisTurn.filter((c) => g.ko.includes(c))) });
+        this.hud.list(`KO pile (${g.ko.length})`, [], { ...opts, sections });
+        return;
+      }
+      case 'held': this.hud.list(`Held by villains (${heldN})`, [], { ...opts, sections: held, empty: 'No villain is holding any cards.' }); return;
+    }
   }
 
   // ---------------------------------------------------------------- frame
@@ -1652,6 +1688,11 @@ export class Game {
         this.reconcile(true);
         this.hud.update(g);
         return true;
+      },
+      heldInfo: () => {
+        const g = this.g;
+        if (!g) return null;
+        return { held: g.city.reduce((n, v) => n + (v?.captured.length ?? 0), 0) + g.mastermindHostages.length + g.minions.length, phase: g.phase };
       },
       handInfo: () => (this.g?.hand ?? []).map((c) => ({
         name: c.def.name, team: c.def.kind === 'hero' ? c.def.team : null, triggers: this.g ? teamTriggers(this.g, c) : [],
