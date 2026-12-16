@@ -481,6 +481,22 @@ check('Invariant over 300 games: Wounds gained never exceed the 30-card Wound De
   return true;
 });
 
+check('Invariant over 400 multiplayer games: no stuck turns, Wounds within the 30-card deck, every card in exactly one place', () => {
+  for (let s = 1; s <= 400; s += 1) {
+    const n = 2 + (s % 2);
+    const g = newGame({ seed: s, hard: s % 5 === 0, difficulty: s % 3 ? 'normal' : 'rulebook', setup: s % 4 ? randomSetup(s) : undefined, players: SEATS.slice(0, n), finalBlow: s % 7 === 0 });
+    let guard = 0; while (botStep(g) && guard++ < 20000) {}
+    if (g.phase === 'main') return `seed ${s}: stuck at ${g.pending?.title ?? 'queue'}`;
+    const total = g.players.reduce((a, p) => a + p.stats.wounds, 0);
+    if (total > 30 || g.woundsLeft < 0) return `seed ${s}: ${total} wounds`;
+    const seen = new Set<number>();
+    const piles = [...g.players.flatMap((p) => [p.deck, p.hand, p.discard, p.played, p.victory]), g.ko, g.escaped, g.villainDeck, g.heroDeck, g.bystanderDeck, g.tactics, g.minions, g.mastermindHostages, g.removed,
+      g.hq.filter((c): c is CardInst => !!c), g.city.filter((c): c is CardInst => !!c), g.city.flatMap((c) => c?.captured ?? [])];
+    for (const pile of piles) for (const c of pile) { if (seen.has(c.uid)) return `seed ${s}: ${c.def.name} is in two places`; seen.add(c.uid); }
+  }
+  return true;
+});
+
 const bad = results.filter((r) => !r.ok);
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.rule}${r.ok ? '' : `\n      ${r.detail}`}`);
 console.log(`\n${results.length - bad.length}/${results.length} rules pass`);

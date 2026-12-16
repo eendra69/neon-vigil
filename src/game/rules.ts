@@ -2094,6 +2094,8 @@ export function botStep(g: GameState): boolean {
     const p = g.pending;
     if (p.choices) {
       const ids = p.choices.map((c) => c.id);
+      // Relic: keep the Hero for yourself while you can (competitive play).
+      if (p.title === 'Relic') { resolveChoice(g, ids.includes(String(g.who)) ? String(g.who) : ids[0]); return true; }
       const pref = ['yes', 'reveal', 'strike', 'spear', 'phalanx', 'bright', 'home', 'shark', 'lore', 'gain', 'olive', 'justice', 'rec', 'hope', 'ret', 'ko', 'v', '0'];
       const choice = pref.find((x) => ids.includes(x)) ?? ids[0];
       resolveChoice(g, choice ?? null);
@@ -2132,6 +2134,7 @@ export function botStep(g: GameState): boolean {
     if ((wounds >= 2 && !anyUrgent && !canFightMastermind(g)) || (!anyFight && recruitBudget(g) < 3)) { recover(g); return true; }
   }
   if (g.healed) { endTurn(g); return true; }
+  if (!isSolo(g) && rivalFight(g, urgent)) return true;
   for (let i = 4; i >= 0; i -= 1) if (urgent(i) && canFightVillain(g, i)) { fightVillain(g, i); return true; }
   if (canFightMastermind(g)) { fightMastermind(g); return true; }
   for (let i = 4; i >= 0; i -= 1) if (canFightVillain(g, i)) { fightVillain(g, i); return true; }
@@ -2162,6 +2165,34 @@ export function botStep(g: GameState): boolean {
     if (c.def.kind === 'villain') return -villainStrength(g, c, -1);
     return cardCost(c.def);
   }
+}
+
+/**
+ * Multiplayer AI: pick the most valuable fight this turn, weighted by the seat's style.
+ * - hero: beating the Mastermind and stopping threats come first (everyone loses if evil wins).
+ * - balanced: VP, with a strong pull toward the Mastermind when the Scheme is close to winning.
+ * - hunter: VP above all; still turns on the Mastermind when evil is about to win.
+ */
+function rivalFight(g: GameState, urgent: (i: number) => boolean): boolean {
+  const style = g.players[g.cur].style;
+  const danger = !!g.schemeDef.danger?.(g);
+  const w = { hero: { vp: 0.6, mm: 6, urgent: 5 }, balanced: { vp: 1, mm: 2, urgent: 2.5 }, hunter: { vp: 1.4, mm: 0, urgent: 0.5 } }[style];
+  type Target = { value: number; go: () => void };
+  const targets: Target[] = [];
+  if (canFightMastermind(g)) {
+    const vp = 6 + g.mastermindHostages.length;
+    targets.push({ value: vp * w.vp + w.mm + (danger ? 8 : 0) + (g.tactics.length <= 1 ? 3 : 0), go: () => fightMastermind(g) });
+  }
+  for (let i = 0; i < 5; i += 1) {
+    const v = g.city[i];
+    if (!v || !canFightVillain(g, i)) continue;
+    const vp = (shieldsLeft(v) ? 0 : (v.def as VillainDef).vp ?? 0) + v.captured.filter((c) => c.def.kind === 'bystander').length;
+    targets.push({ value: vp * w.vp + (urgent(i) ? w.urgent : 0) + i * 0.1, go: () => fightVillain(g, i) });
+  }
+  if (!targets.length) return false;
+  targets.sort((a, b) => b.value - a.value);
+  targets[0].go();
+  return true;
 }
 
 export { HERO_SETS, VILLAIN_GROUPS, HENCHMEN_GROUPS, MASTERMINDS, SCHEMES, CITY_NAMES };
