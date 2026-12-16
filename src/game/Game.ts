@@ -18,7 +18,7 @@ import {
 import { mastermind as mastermindDef, scheme as schemeDef } from './masterminds';
 import { HEROES_BY_ID, heroSet } from './heroes';
 import {
-  botStep, canFightMastermind, canFightMinion, canFightVillain, canRecover, canRecruitHQ, doSpecial, drainEvents, endTurn,
+  botStep, canPlayCard, canFightMastermind, canFightMinion, canFightVillain, canRecover, canRecruitHQ, doSpecial, drainEvents, endTurn,
   fightBudget, fightMastermind, fightMinion, fightVillain, mastermindBlocked, mastermindStrength, newGame, playAll, playCard,
   randomSetup, recover, recruitBudget, recruitHQ, recruitSidekick, recruitSupport, resolveChoice, resolvePrompt, shieldsLeft, soloScore,
   debugAddToHand, teamTriggers, powerTriggers, totalVP, unfreeze, unfreezeCost, villainStrength,
@@ -518,9 +518,12 @@ export class Game {
     if (!g || this.screen !== 'play' || this.paused || g.phase !== 'main' || this.hud.modalOpen() && !this.hud.promptOpen()) return;
     const aiPrompt = !!g.pending && (g.pending.player ?? 0) !== 0;
     if (!aiPrompt && (g.pending || g.cur === 0)) return;
-    if (this.time < this.aiAt || this.time < this.seqUntil - (this.fast ? 2.5 : 0.15)) return;
-    this.act(() => botStep(g));
-    this.aiAt = this.time + (this.fast ? 0.08 : aiPrompt ? 0.5 : 0.7);
+    // Wait for the previous move's animation to finish so the player can follow what the rival did.
+    if (this.time < this.aiAt || this.time < this.seqUntil + (this.fast ? -2.5 : 0.35)) return;
+    // Rivals lay their cards down one at a time (the same order Play All would use), then fight/recruit step by step.
+    const oneCard = !aiPrompt && g.hand.some((c) => canPlayCard(g, c));
+    this.act(() => { if (!oneCard || playAll(g, 1) === 0) botStep(g); });
+    this.aiAt = this.time + (this.fast ? 0.08 : aiPrompt ? 1.1 : oneCard ? 0.75 : 1.5);
   }
 
   private toTitle(): void {
@@ -583,6 +586,7 @@ export class Game {
       const mine = (e.who ?? 0) === 0;
       switch (e.type) {
         case 'seat':
+          if (e.player !== 0 && !this.fast) this.aiAt = Math.max(this.aiAt, this.time + seq + 1.6);
           this.at(seq, () => {
             this.audio.turn();
             this.banner(e.player === 0 ? 'Your move' : `${g.players[e.player].name}'s move`, e.player === 0 ? 'YOUR TURN' : `${g.players[e.player].name.toUpperCase()}'S TURN`, e.player === 0 ? '#2fe0ff' : '#ffc23d', 1.1);
@@ -1859,7 +1863,7 @@ export class Game {
       dying: this.dying.length,
       scheduled: this.scheduled.length,
       game: g ? {
-        phase: g.phase, turn: g.turn, atk: g.atk, rec: g.rec, hand: g.players[0].hand.length, deck: g.players[0].deck.length, discard: g.players[0].discard.length, cur: g.cur, players: g.players.length, pendingFor: g.pending?.player ?? null,
+        phase: g.phase, turn: g.turn, atk: g.atk, rec: g.rec, hand: g.players[0].hand.length, deck: g.players[0].deck.length, discard: g.players[0].discard.length, cur: g.cur, players: g.players.length, pendingFor: g.pending?.player ?? null, seqLeft: +(this.seqUntil - this.time).toFixed(2), aiLeft: +(this.aiAt - this.time).toFixed(2), banner: this.hud.modalOpen(),
         city: g.city.map((c) => (c ? `${c.def.name}:${villainStrength(g, c)}` : null)), twists: g.twists, escaped: g.escaped.length,
         hope: g.hope, mastermind: g.mastermind.name, scheme: g.schemeDef.name, minions: g.minions.length, frozen: g.frozen.filter(Boolean).length,
         tactics: g.tactics.length, pending: g.pending?.title ?? null, views: this.views.size,

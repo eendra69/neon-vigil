@@ -1686,11 +1686,11 @@ export function playCard(g: GameState, uid: number): boolean {
   return true;
 }
 
-export function playAll(g: GameState): number {
+export function playAll(g: GameState, limit = Infinity): number {
   let n = 0;
   // Group by class so superpowers line up; greys first, transforms early.
   const order = (c: CardInst) => (c.def.kind === 'hero' ? (c.def.faction === 'basic' ? -1 : c.def.cost) : 99);
-  for (let guard = 0; guard < 40; guard += 1) {
+  for (let guard = 0; guard < 40 && n < limit; guard += 1) {
     if (!canAct(g)) break;
     const playable = g.hand.filter((c) => canPlayCard(g, c) && c.def.id !== 'sl_nova');
     if (!playable.length) {
