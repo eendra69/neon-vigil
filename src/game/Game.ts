@@ -522,7 +522,7 @@ export class Game {
     if (this.time < this.aiAt || this.time < this.seqUntil + (this.fast ? -2.5 : 0.35)) return;
     // Rivals lay their cards down one at a time (the same order Play All would use), then fight/recruit step by step.
     const oneCard = !aiPrompt && g.hand.some((c) => canPlayCard(g, c));
-    this.act(() => { if (!oneCard || playAll(g, 1) === 0) botStep(g); });
+    this.act(() => (oneCard && playAll(g, 1) > 0) || botStep(g) || true);
     this.aiAt = this.time + (this.fast ? 0.08 : aiPrompt ? 1.1 : oneCard ? 0.75 : 1.5);
   }
 
