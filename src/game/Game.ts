@@ -280,7 +280,9 @@ export class Game {
 
   private setStack(key: 'villainDeck' | 'heroDeck', count: number, slot: Slot): void {
     const st = this.stacks[key];
-    const h = Math.max(0.01, count * 0.012);
+    // Pile height grows with the count but levels off (the sticker shows the exact number), so a full
+    // Hero Deck never hides the Villain Deck's floor label behind it.
+    const h = Math.max(0.01, 0.3 * (1 - Math.exp(-count / 30)));
     st.mesh.scale.set(slot.s, h, slot.s);
     st.mesh.position.set(slot.x, h / 2, slot.z);
     st.mesh.visible = count > 0 && this.screen !== 'title';
@@ -422,6 +424,16 @@ export class Game {
       this.miscPads[i].mesh.position.set(s.x, 0.005, s.z);
       this.miscPads[i].mesh.scale.setScalar(s.s);
     });
+    // Landscape: the Hero Deck pile sits right in front of the Villain Deck, so its "VILLAIN DECK" floor label
+    // is tucked up against its own pad (and a touch smaller) to stay clear of the pile in front.
+    const vdLabel = this.miscPads[5].label;
+    vdLabel.position.set(0, L.portrait ? -0.98 : -0.86, 0.001);
+    vdLabel.scale.setScalar(L.portrait ? 1 : 0.82);
+    // Same for the city row: the HQ cards (and their ICE / power badges) sit just in front of it.
+    for (const p of this.cityPads) {
+      p.label.position.set(0, L.portrait ? -0.98 : -0.86, 0.001);
+      p.label.scale.setScalar(L.portrait ? 1 : 0.82);
+    }
     if (this.g) this.reconcile(true);
   }
 
@@ -944,7 +956,7 @@ export class Game {
       v.glowTarget = canAct && (frozen ? fightBudget(g, false) >= unfreezeCost(g) : canRecruitHQ(g, i)) ? 1.4 : 0;
       v.glowUniforms.uColor.value.set(frozen ? '#9fe8ff' : '#fff3b0');
       v.setOpacity(frozen ? 0.5 : 1);
-      this.updateBadge(v, c.uid, frozen ? [{ text: `ICE ${unfreezeCost(g)}`, color: '#dff8ff', bg: 'rgba(10,50,80,0.92)' }] : []);
+      this.updateBadge(v, c.uid, frozen ? [{ text: `ICE ${unfreezeCost(g)}`, color: '#dff8ff', bg: 'rgba(10,50,80,0.92)' }] : [], 0.44); // inside the card's top, clear of the city label above
     });
 
     // minions guarding the Mastermind (Hexed Swine, Corrupted Bodyguard) — the top one is fought first
