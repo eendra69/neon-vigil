@@ -116,6 +116,16 @@
           <label class="check"><input id="opt-motion" type="checkbox" /><span>Reduce motion &amp; flashes</span></label>
         </div>
       </div>
+      <div id="modal-confirm" class="modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <div class="panel narrow confirm">
+          <h2 id="confirm-title">Recover?</h2>
+          <p id="confirm-text"></p>
+          <div class="stack">
+            <button id="confirm-ok" class="act primary" type="button">Recover</button>
+            <button id="confirm-cancel" class="act ghost" type="button">Cancel</button>
+          </div>
+        </div>
+      </div>
       <div id="modal-howto" class="modal" hidden role="dialog" aria-modal="true">
         <div class="panel wide howto">
           <h2>How to Play</h2>

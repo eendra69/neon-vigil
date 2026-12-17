@@ -133,6 +133,9 @@ export class Hud {
       $(id).addEventListener('click', (e) => { if (e.target === e.currentTarget) this.close(id); });
     }
     $('modal-pause').addEventListener('click', (e) => { if (e.target === e.currentTarget) this.togglePause(false); });
+    $('confirm-ok').addEventListener('click', () => { cb.uiSound(); const fn = this.confirmYes; this.closeConfirm(); fn?.(); });
+    $('confirm-cancel').addEventListener('click', () => { cb.uiSound(); this.closeConfirm(); });
+    $('modal-confirm').addEventListener('click', (e) => { if (e.target === e.currentTarget) this.closeConfirm(); });
     this.buildPips('twist-pips', 6);
     this.buildPips('tactic-pips', 4);
     const track = $('hope-track');
@@ -190,14 +193,31 @@ export class Hud {
   private open(id: string): void { $(id).hidden = false; }
   private close(id: string): void { $(id).hidden = true; }
 
+  private confirmYes: (() => void) | null = null;
+
+  /** A yes/no question with a highlighted answer (e.g. "Recover?"). The OK button gets focus so Enter confirms. */
+  confirm(title: string, html: string, okLabel: string, onYes: () => void): void {
+    $('confirm-title').textContent = title;
+    $('confirm-text').innerHTML = html;
+    $('confirm-ok').textContent = okLabel;
+    this.confirmYes = onYes;
+    this.open('modal-confirm');
+    $('confirm-ok').focus();
+  }
+
+  confirmOpen(): boolean { return !$('modal-confirm').hidden; }
+
+  closeConfirm(): void { this.confirmYes = null; this.close('modal-confirm'); }
+
   modalOpen(): boolean {
-    return ['modal-prompt', 'modal-inspect', 'modal-list', 'modal-pause', 'modal-howto', 'modal-log', 'modal-setup'].some((id) => !$(id).hidden);
+    return ['modal-confirm', 'modal-prompt', 'modal-inspect', 'modal-list', 'modal-pause', 'modal-howto', 'modal-log', 'modal-setup'].some((id) => !$(id).hidden);
   }
 
   hideLoading(): void { $('screen-loading').hidden = true; }
 
   showTitle(): void {
-    for (const id of ['hud-top', 'hud-bottom', 'screen-end', 'modal-prompt', 'modal-inspect', 'modal-list', 'modal-pause']) $(id).hidden = true;
+    this.confirmYes = null;
+    for (const id of ['hud-top', 'hud-bottom', 'screen-end', 'modal-prompt', 'modal-inspect', 'modal-list', 'modal-pause', 'modal-confirm']) $(id).hidden = true;
     $('screen-title').hidden = false;
     const b = Number(localStorage.getItem('nv-best') ?? 0);
     const bh = Number(localStorage.getItem('nv-best-hard') ?? 0);

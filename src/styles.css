@@ -203,6 +203,8 @@ kbd { font-family: var(--head); background: rgba(255, 255, 255, 0.08); border: 1
   .resources { margin-left: 0; }
   .actions { margin-left: auto; }
   #btn-playall { position: absolute; right: calc(6px + var(--safe-r)); bottom: calc(var(--bar-h) + 8px); min-height: 40px; font-size: 11px; }
+  /* Recover floats above Play All so it never pushes End Turn off the bar */
+  #btn-recover { position: absolute; right: calc(6px + var(--safe-r)); bottom: calc(var(--bar-h) + 56px); min-height: 40px; font-size: 11px; }
   .panel.inspect { flex-direction: column; align-items: center; }
   .panel.inspect img { width: min(260px, 70vw); }
   #preview { display: none; }
@@ -444,3 +446,8 @@ body.rival-turn #hud-bottom .actions .act, body.rival-turn #specials { opacity: 
   #rival-turn .ff { min-height: 30px; padding: 0 10px; font-size: 12px; }
   .standings .who { font-size: 18px; }
 }
+
+/* ── Confirm dialog (Recover?) ─────────────────────────────────────────── */
+#modal-confirm .panel.confirm { max-width: 440px; text-align: center; }
+#modal-confirm #confirm-text { margin: 6px 0 18px; font-size: 16px; line-height: 1.45; }
+#modal-confirm #confirm-text b { color: #c4122f; }

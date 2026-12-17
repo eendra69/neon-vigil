@@ -176,7 +176,7 @@ export class Game {
     this.hud = new Hud({
       onPlayAll: () => this.act(() => this.myTurn() && playAll(this.g!) > 0),
       onEnd: () => this.act(() => this.myTurn() && endTurn(this.g!)),
-      onRecover: () => this.act(() => this.myTurn() && recover(this.g!)),
+      onRecover: () => this.askRecover(),
       onPrompt: (uid) => this.act(() => this.myPrompt() && resolvePrompt(this.g!, uid)),
       onChoice: (id) => this.act(() => this.myPrompt() && resolveChoice(this.g!, id)),
       onSpecial: (id) => this.act(() => this.myTurn() && doSpecial(this.g!, id)),
@@ -513,6 +513,17 @@ export class Game {
   }
 
   /** Let the AI take one step when it's a rival's turn or a rival must answer a prompt. */
+  /** Recover gives up the rest of the turn's recruiting and fighting, so ask first. */
+  private askRecover(): void {
+    const g = this.g;
+    if (!g || this.screen !== 'play' || this.paused || !this.myTurn() || !canRecover(g)) return;
+    const n = g.hand.filter((c) => c.def.kind === 'wound').length;
+    const lose = [g.atk > 0 ? `<b>${g.atk} Attack</b>` : '', g.rec > 0 ? `<b>${g.rec} Recruit</b>` : ''].filter(Boolean).join(' and ');
+    this.hud.confirm('Recover?',
+      `KO ${n === 1 ? 'the <b>Wound</b>' : `all <b>${n} Wounds</b>`} in your hand.<br>You <b>can't recruit or fight</b> for the rest of this turn (Fight Crime included)${lose ? ` — the ${lose} you have now will go unused` : ''}. You can still play cards.`,
+      'Recover', () => this.act(() => this.myTurn() && recover(g)));
+  }
+
   private driveAI(): void {
     const g = this.g;
     if (!g || this.screen !== 'play' || this.paused || g.phase !== 'main' || this.hud.modalOpen() && !this.hud.promptOpen()) return;
@@ -1245,11 +1256,12 @@ export class Game {
     window.addEventListener('blur', () => this.cancelPress());
     window.addEventListener('keydown', (e) => {
       if (this.screen !== 'play') return;
-      if (e.code === 'Escape') { this.hud.togglePause(); return; }
+      if (e.code === 'Escape') { if (this.hud.confirmOpen()) this.hud.closeConfirm(); else this.hud.togglePause(); return; }
       if (this.paused || this.hud.modalOpen()) return;
-      if (e.code === 'Space') { e.preventDefault(); this.act(() => this.g && playAll(this.g) > 0); }
-      if (e.code === 'KeyE') this.act(() => this.g && endTurn(this.g));
-      if (e.code === 'KeyR') this.act(() => this.g && recover(this.g));
+      // Keyboard shortcuts act only on your own turn (never for an AI rival).
+      if (e.code === 'Space') { e.preventDefault(); this.act(() => this.myTurn() && playAll(this.g!) > 0); }
+      if (e.code === 'KeyE') this.act(() => this.myTurn() && endTurn(this.g!));
+      if (e.code === 'KeyR') this.askRecover();
     });
     window.addEventListener('resize', () => this.applyLayout());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.cancelPress(); });
