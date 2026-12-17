@@ -1,0 +1,54 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Bangers;src:url(../../node_modules/@fontsource/bangers/files/bangers-latin-400-normal.woff2)}
+@font-face{font-family:Oxa;font-weight:800;src:url(../../node_modules/@fontsource/oxanium/files/oxanium-latin-800-normal.woff2)}
+@font-face{font-family:Bar;font-weight:700;src:url(../../node_modules/@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-700-normal.woff2)}
+*{box-sizing:border-box;margin:0}
+body{width:1080px;height:1920px;overflow:hidden;font-family:Bar;color:#14121a;
+ background:#ffd23f radial-gradient(circle,#f5a300 2.2px,transparent 2.6px) 0 0/18px 18px;position:relative}
+.rays{position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 30%,rgba(255,255,255,.35) 0 6deg,transparent 6deg 14deg)}
+.ink{border:8px solid #14121a;box-shadow:12px 12px 0 #14121a}
+.panel{position:absolute;overflow:hidden;background:#fff}
+.panel img{width:100%;height:100%;object-fit:cover;display:block}
+.p1{left:44px;top:430px;width:620px;height:760px;transform:rotate(-2deg)}
+.p2{left:600px;top:470px;width:440px;height:340px;transform:rotate(3deg)}
+.p3{left:620px;top:840px;width:420px;height:330px;transform:rotate(-1.5deg)}
+.tag{position:absolute;font-family:Bangers;font-size:44px;letter-spacing:2px;padding:4px 18px;border:6px solid #14121a;color:#fff;text-shadow:3px 3px 0 #14121a}
+.top{position:absolute;left:0;right:0;top:48px;text-align:center}
+.kicker{display:inline-block;font-family:Bangers;font-size:46px;letter-spacing:4px;background:#ff3d6e;color:#fff;padding:6px 26px;border:6px solid #14121a;transform:rotate(-2deg);text-shadow:3px 3px 0 #14121a;box-shadow:8px 8px 0 #14121a}
+h1{font-family:Bangers;font-size:236px;line-height:.86;letter-spacing:6px;color:#fff;margin-top:18px;
+ -webkit-text-stroke:10px #14121a;paint-order:stroke fill;text-shadow:14px 14px 0 #14121a;transform:rotate(-3deg)}
+h1 span{color:#2ee6ff}
+.sub{font-family:Oxa;font-weight:800;font-size:44px;letter-spacing:10px;text-transform:uppercase;margin-top:10px}
+.boom{position:absolute;left:24px;top:1215px;width:300px;height:300px;background:#ff3d6e;border:none;
+ clip-path:polygon(50% 0,61% 30%,95% 18%,74% 46%,100% 62%,68% 66%,76% 100%,50% 76%,22% 98%,30% 66%,0 60%,26% 44%,8% 14%,40% 30%);
+ display:flex;align-items:center;justify-content:center;transform:rotate(-8deg)}
+.boomtxt{position:absolute;left:24px;top:1215px;width:300px;height:300px;display:flex;align-items:center;justify-content:center;
+ font-family:Bangers;font-size:58px;line-height:.9;text-align:center;color:#fff;-webkit-text-stroke:4px #14121a;paint-order:stroke fill;transform:rotate(-8deg)}
+.feat{position:absolute;left:330px;right:40px;top:1250px;background:#fff;padding:26px 34px;transform:rotate(1deg)}
+.feat li{list-style:none;font-size:42px;line-height:1.28;display:flex;gap:14px;align-items:baseline}
+.feat li b{font-family:Bangers;font-weight:400;font-size:46px;letter-spacing:1px}
+.feat li i{font-style:normal;color:#ff3d6e;font-family:Bangers;font-size:40px}
+.cta{position:absolute;left:40px;right:40px;bottom:60px;background:#14121a;color:#fff;text-align:center;padding:26px 20px 30px;transform:rotate(-1deg);border:8px solid #14121a;box-shadow:12px 12px 0 #ff3d6e}
+.cta .play{font-family:Bangers;font-size:62px;letter-spacing:3px;color:#ffd23f}
+.cta .url{font-family:Oxa;font-weight:800;font-size:50px;color:#2ee6ff;margin-top:4px}
+.cta .note{font-size:32px;margin-top:6px;color:#ddd}
+</style></head><body>
+<div class="rays"></div>
+<div class="top"><div class="kicker">GAME KARTU SUPERHERO!</div>
+<h1>NEON <span>VIGIL</span></h1><div class="sub">Wardens of Halcyon</div></div>
+<div class="panel ink p1"><img src="../../src/assets/art/sl_nova.webp" style="object-position:50% 30%"></div>
+<div class="tag" style="left:70px;top:1100px;background:#2ee6ff;color:#14121a;text-shadow:none;transform:rotate(-2deg)">RAKIT TIM HERO-MU</div>
+<div class="panel ink p2"><img src="../../src/assets/art/kane_epic.webp"></div>
+<div class="panel ink p3"><img src="../../src/assets/art/rime_epic.webp"></div>
+<div class="tag" style="left:700px;top:780px;background:#ff3d6e;transform:rotate(3deg)">VS MASTERMIND!</div>
+<div class="boom ink"></div><div class="boomtxt">LAWAN<br>AI!</div>
+<ul class="feat ink">
+<li><i>★</i><b>Deckbuilding</b>&nbsp;ala komik 90-an</li>
+<li><i>★</i><b>Solo</b>&nbsp;atau&nbsp;<b>VS 1 / VS 2 AI</b></li>
+<li><i>★</i>14 Hero · 5 Mastermind · 9 Scheme</li>
+<li><i>★</i>Kumpulkan VP terbanyak!</li>
+</ul>
+<div class="cta"><div class="play">MAIN GRATIS DI BROWSER — HP &amp; PC</div>
+<div class="url">eendra69.github.io/neon-vigil</div>
+<div class="note">Tanpa install · Tanpa daftar</div></div>
+</body></html>

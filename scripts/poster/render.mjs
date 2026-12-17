@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+import { fileURLToPath } from 'node:url';
+const dir = fileURLToPath(new URL('.', import.meta.url));
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const p = await b.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
+await p.goto('file://' + dir + 'poster.html');
+await p.evaluate(() => document.fonts.ready);
+await p.waitForTimeout(300);
+await p.screenshot({ path: process.argv[2] || dir + '../../artifacts/poster-wa.png' });
+await b.close();
