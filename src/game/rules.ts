@@ -867,6 +867,12 @@ function payRecruit(g: GameState, n: number): void {
   if (g.inverted) g.atk -= n; else g.rec -= n;
 }
 
+/** Raid the Lair: Henchmen you can afford to fight in any player's Victory Pile — yours first, then in turn order. */
+function lairTargets(g: GameState): CardInst[] {
+  return turnOrder(g, g.who).flatMap((i) => g.players[i].victory)
+    .filter((c) => c.def.kind === 'villain' && c.def.henchman && fightBudget(g, false) >= villainStrength(g, c, -1));
+}
+
 function afterFight(g: GameState): void {
   g.actedThisTurn = true;
   if (g.hookDraw) add(g, () => drawCards(g, g.hookDraw));
@@ -1928,8 +1934,8 @@ export function specialActions(g: GameState): SpecialAction[] {
   if (g.laborDue > 0) out.push({ id: 'labor', label: `Complete Trial (${g.laborDue})`, detail: `Spend ${g.laborDue} Recruit or Attack to Inspire Hope. If you don't, Fear rises and a citizen is lost.`, enabled: ok && (recruitBudget(g) >= g.laborDue || fightBudget(g, false) >= g.laborDue) });
   if (g.convert) out.push({ id: 'convert', label: '7 Recruit → 7 Attack', detail: 'Once this turn: spend 7 Recruit to get 7 Attack.', enabled: ok && g.rec >= 7 });
   if (g.lair) {
-    const h = g.victory.filter((c) => c.def.kind === 'villain' && c.def.henchman);
-    out.push({ id: 'lair', label: 'Raid the Lair', detail: 'Once this turn: fight a Henchman from your Victory Pile again.', enabled: ok && !g.healed && h.some((c) => fightBudget(g, false) >= villainStrength(g, c, -1)) });
+    const multi = g.players.length > 1;
+    out.push({ id: 'lair', label: 'Raid the Lair', detail: `Once this turn: fight a Henchman from ${multi ? 'any' : 'your'} Victory Pile and put it into yours.`, enabled: ok && !g.healed && lairTargets(g).length > 0 });
   }
   return out;
 }
@@ -1960,12 +1966,18 @@ export function doSpecial(g: GameState, id: string): boolean {
         note(g, '7 Recruit becomes 7 Attack.');
         break;
       case 'lair': {
-        const opts = g.victory.filter((c) => c.def.kind === 'villain' && c.def.henchman && fightBudget(g, false) >= villainStrength(g, c, -1));
-        ask(g, { title: 'Raid the Lair', detail: 'Fight a Henchman from your Victory Pile again.', options: opts, optional: true, onPick: (c) => {
+        const opts = lairTargets(g);
+        const multi = g.players.length > 1;
+        ask(g, { title: 'Raid the Lair', detail: multi ? 'Fight a Henchman from any Victory Pile. One from a rival\'s pile moves into yours (and its VP with it).' : 'Fight a Henchman from your Victory Pile again.', options: opts, optional: true, onPick: (c) => {
           if (!c) return;
           g.lair = false;
           payFight(g, villainStrength(g, c, -1), false);
-          note(g, `You raid the lair and beat ${c.def.name} again.`);
+          const from = g.players.find((p) => p.victory.includes(c));
+          if (from && from.id !== g.who) {
+            from.victory.splice(from.victory.indexOf(c), 1);
+            g.victory.push(c);
+            note(g, `You raid ${from.name}'s lair and take ${c.def.name} into your Victory Pile.`);
+          } else note(g, `You raid the lair and beat ${c.def.name} again.`);
           const d = c.def as VillainDef;
           if (d.fight) add(g, () => d.fight!(makeFx(g, null), c, -1));
           afterFight(g);
@@ -2102,6 +2114,16 @@ export function botStep(g: GameState): boolean {
       const choice = pref.find((x) => ids.includes(x)) ?? ids[0];
       resolveChoice(g, choice ?? null);
       return true;
+    }
+    if (p.title === 'Raid the Lair') {
+      const owner = (c: CardInst) => g.players.find((pl) => pl.victory.includes(c))?.id ?? g.who;
+      const theirs = p.options.filter((c) => owner(c) !== g.who);
+      if (theirs.length) {
+        // Taking a Henchman swings VP both ways: hit the rival who's furthest ahead.
+        theirs.sort((a, b) => totalVP(g, owner(b)) - totalVP(g, owner(a)) || cardVP(b) - cardVP(a));
+        resolvePrompt(g, theirs[0].uid);
+        return true;
+      }
     }
     const ranked = [...p.options].sort((a, b) => score(a) - score(b));
     const title = p.title.toLowerCase();

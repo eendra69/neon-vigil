@@ -512,6 +512,25 @@ check('Name the Mark (house rule): the revealed card goes to the bottom, so a se
   return true;
 });
 
+check('Raid the Lair: fight a Henchman from any Victory Pile — a rival\'s moves into yours with its VP (card text)', () => {
+  const g = freshMulti(3);
+  g.who = 2; const goon = mk(g, 'hx_goons'); g.victory.push(goon); g.who = 0;
+  const vp2 = totalVP(g, 2), vp0 = totalVP(g, 0);
+  const lair = mk(g, 'sr_lair'); g.hand.push(lair);
+  playCard(g, lair.uid); settle(g);
+  const sp = specialActions(g).find((x) => x.id === 'lair');
+  if (!sp?.enabled) return 'Raid the Lair not offered with a rival\'s Henchman in reach';
+  const offered: number[] = [];
+  doSpecial(g, 'lair');
+  settle(g, (title, gg) => { if (title === 'Raid the Lair') { offered.push(...gg.pending!.options.map((o) => o.uid)); return goon.uid; } return undefined; });
+  if (!offered.includes(goon.uid)) return 'rival\'s Henchman not among the options';
+  if (!g.players[0].victory.includes(goon) || g.players[2].victory.includes(goon)) return 'Henchman did not move to your Victory Pile';
+  if (totalVP(g, 0) - vp0 !== vp2 - totalVP(g, 2) || totalVP(g, 0) <= vp0) return `VP did not move (you ${vp0}→${totalVP(g, 0)}, rival ${vp2}→${totalVP(g, 2)})`;
+  if (totalVP(g, 2) >= vp2) return 'rival kept the VP';
+  if (specialActions(g).find((x) => x.id === 'lair')) return 'usable more than once this turn';
+  return true;
+});
+
 const bad = results.filter((r) => !r.ok);
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.rule}${r.ok ? '' : `\n      ${r.detail}`}`);
 console.log(`\n${results.length - bad.length}/${results.length} rules pass`);

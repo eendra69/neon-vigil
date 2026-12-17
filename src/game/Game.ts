@@ -1533,6 +1533,8 @@ export class Game {
     if (g.hq.some((c) => c?.uid === uid)) return 'HQ';
     if (g.city.some((c) => c?.uid === uid)) return 'City';
     if (has(g.victory)) return 'Victory';
+    const rival = g.players.find((p) => p.id !== g.who && p.victory.some((c) => c.uid === uid));
+    if (rival) return `${rival.name}'s Victory`;
     if (has(g.ko)) return 'KO pile';
     return null;
   }
