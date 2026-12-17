@@ -504,3 +504,17 @@ body.evil-alert #rival-turn { top: calc(136px + var(--safe-t)); }
   .title-wrap .stack #title-play { min-height: 48px; }
   .title-wrap .check.epic { margin-top: 0; }
 }
+
+/* Phones held upright: the scoreboard sat over the Sidekick / Villain Deck row.
+   Move it to the empty strip at the bottom-left, beside Play All, as one compact row. */
+@media (max-width: 760px) and (orientation: portrait) {
+  #scoreboard { top: auto; bottom: calc(var(--hand-top) + var(--bar-h) + 8px); left: calc(6px + var(--safe-l)); right: auto; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 5px; max-width: calc(100vw - 122px); }
+  #scoreboard .seat { min-height: 30px; padding: 1px 7px 1px 5px; min-width: 0; }
+  #scoreboard .seat .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #scoreboard .seat .u { display: none; }
+  #scoreboard .seat.active { transform: none; }
+  #scoreboard .seat .nm { max-width: 78px; }
+  /* rival-turn pill and Evil alert stack above the (up to two-row) scoreboard */
+  #rival-turn { bottom: calc(var(--hand-top) + var(--bar-h) + 84px); }
+  #evil-alert { bottom: calc(var(--hand-top) + var(--bar-h) + 128px); }
+}
