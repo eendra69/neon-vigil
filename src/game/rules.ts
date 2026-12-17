@@ -973,7 +973,8 @@ export interface Fx {
   chooseClass(self: CardInst): void;
   copyPlayed(self: CardInst): void;
   recruitToTop(): void;
-  nameCost(cb: (hit: boolean, top: CardInst | null) => void): void;
+  /** `toBottom`: the revealed card then goes to the bottom of the deck (Name the Mark). */
+  nameCost(cb: (hit: boolean, top: CardInst | null) => void, toBottom?: boolean): void;
   drawTop(): void;
   koTop(): void;
   moveVillain(): void;
@@ -1207,12 +1208,13 @@ function makeFx(g: GameState, self: CardInst | null): Fx {
         if (c.def.play) c.def.play(makeFx(g, s), s);
       }),
     recruitToTop: () => { g.recruitTop = true; },
-    nameCost: (cb) => choose('Name a cost', 'Choose a number, then reveal the top card of your deck.',
+    nameCost: (cb, toBottom = false) => choose('Name a cost', `Choose a number, then reveal the top card of your deck${toBottom ? ' and put it on the bottom' : ''}.`,
       Array.from({ length: 11 }, (_, i) => ({ id: String(i), label: String(i) })), (id) => {
         const top = topCard();
         const n = Number(id ?? 0);
         const hit = !!top && cardCost(top.def) === n;
-        note(g, top ? `You reveal ${top.def.name} (cost ${cardCost(top.def)}). ${hit ? 'Bullseye!' : 'Miss.'}` : 'Your deck is empty.');
+        note(g, top ? `You reveal ${top.def.name} (cost ${cardCost(top.def)}). ${hit ? 'Bullseye!' : 'Miss.'}${toBottom ? ' It goes to the bottom of your deck.' : ''}` : 'Your deck is empty.');
+        if (toBottom && top && g.deck[g.deck.length - 1] === top) { g.deck.pop(); g.deck.unshift(top); }
         cb(hit, top);
       }),
     drawTop: () => drawCards(g, 1),

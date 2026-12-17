@@ -164,8 +164,9 @@ export const HERO_SETS: HeroSet[] = [
       text: 'The next Hero you recruit this turn goes on top of your deck.', art: art('slim', 'hood', 'stand', '#ff6d9a', 271),
       play: (fx) => fx.recruitToTop() },
     { id: 'fl_mark', name: 'Name the Mark', faction: C('ranged'), cost: 4, rec: 0, atk: 2, atkPlus: true, count: 5, rarity: 'common',
-      text: 'Choose a number, then reveal the top card of your deck. If that card has that cost, you get +2 Attack.', art: art('slim', 'hood', 'lunge', '#3db0ff', 272),
-      play: (fx) => fx.nameCost((hit) => { if (hit) fx.atk(2); }) },
+      text: 'Choose a number, then reveal the top card of your deck and put it on the bottom. If that card has that cost, you get +2 Attack.', art: art('slim', 'hood', 'lunge', '#3db0ff', 272),
+      // House rule: the revealed card goes to the bottom, so copies played in a row can't all hit the same known card.
+      play: (fx) => fx.nameCost((hit) => { if (hit) fx.atk(2); }, true) },
     { id: 'fl_tricks', name: 'Bag of Tricks', faction: C('covert'), cost: 6, rec: 0, atk: 3, count: 3, rarity: 'uncommon',
       text: 'Choose a number, then reveal the top card of your deck. If that card has that cost, draw it or KO it.', art: art('slim', 'hood', 'cast', '#ff9ab8', 273),
       play: (fx) => fx.nameCost((hit, top) => { if (hit && top) fx.choose('Bag of Tricks', `${top.def.name} was on top.`, [{ id: 'draw', label: 'Draw it' }, { id: 'ko', label: 'KO it' }], (id) => { if (id === 'draw') fx.drawTop(); else fx.koTop(); }); }) },

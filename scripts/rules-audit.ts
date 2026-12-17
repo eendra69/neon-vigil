@@ -497,6 +497,21 @@ check('Invariant over 400 multiplayer games: no stuck turns, Wounds within the 3
   return true;
 });
 
+check('Name the Mark (house rule): the revealed card goes to the bottom, so a second copy faces a new top card', () => {
+  const g = fresh();
+  const cheap = mk(g, pawn); const pricey = mk(g, 'pg_gaze');
+  g.deck = [mk(g, pawn), mk(g, pawn), pricey, cheap]; // top = cheap (cost 0), next = pricey (cost 5)
+  const a = mk(g, 'fl_mark'); const b = mk(g, 'fl_mark'); g.hand.push(a, b);
+  playCard(g, a.uid); settle(g, () => '0');
+  if (g.deck[0] !== cheap) return 'revealed card not moved to the bottom';
+  if (g.deck[g.deck.length - 1] !== pricey) return 'new top card is not the next one';
+  const atk1 = g.atk;
+  playCard(g, b.uid); settle(g, () => '0');
+  if (g.atk - atk1 !== a.def.atk) return `second copy hit the old card (atk +${g.atk - atk1})`;
+  if (g.deck[0] !== pricey) return 'second reveal not moved to the bottom';
+  return true;
+});
+
 const bad = results.filter((r) => !r.ok);
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.rule}${r.ok ? '' : `\n      ${r.detail}`}`);
 console.log(`\n${results.length - bad.length}/${results.length} rules pass`);
