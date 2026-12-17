@@ -451,3 +451,24 @@ body.rival-turn #hud-bottom .actions .act, body.rival-turn #specials { opacity: 
 #modal-confirm .panel.confirm { max-width: 440px; text-align: center; }
 #modal-confirm #confirm-text { margin: 6px 0 18px; font-size: 16px; line-height: 1.45; }
 #modal-confirm #confirm-text b { color: #c4122f; }
+
+/* ── "Evil wins soon" alert ─────────────────────────────────────────────── */
+#evil-alert { top: calc(72px + var(--safe-t)); left: 50%; right: auto; bottom: auto; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 24px)); padding: 6px 14px 6px 8px; background: #ff3d3d; color: #fff; border: 3px solid var(--ink); border-radius: 10px; box-shadow: var(--pop); cursor: pointer; pointer-events: auto; animation: evil-throb 2.4s ease-in-out infinite; }
+#evil-alert .ico { flex: none; display: grid; place-items: center; width: 30px; height: 30px; background: #ffe14d; color: var(--ink); border: 3px solid var(--ink); border-radius: 50%; font: 400 22px var(--comic); }
+#evil-alert .txt { display: flex; flex-direction: column; line-height: 1.15; }
+#evil-alert b { font: 400 20px var(--comic); letter-spacing: 0.04em; text-transform: uppercase; text-shadow: 2px 2px 0 var(--ink); }
+#evil-alert span#evil-alert-text { font: 600 14px var(--body, inherit); }
+#evil-alert.critical { background: #c4122f; animation: evil-throb 0.9s ease-in-out infinite; }
+@keyframes evil-throb { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.04); } }
+@media (max-width: 760px), (max-height: 520px) {
+  #evil-alert { top: auto; bottom: calc(266px + var(--safe-b)); left: 8px; transform: none; max-width: min(318px, calc(100vw - 60px)); box-sizing: border-box; padding: 4px 10px 4px 6px; gap: 6px; animation-name: evil-throb-m; }
+  #evil-alert .ico { width: 22px; height: 22px; font-size: 16px; border-width: 2px; }
+  #evil-alert b { font-size: 15px; }
+  #evil-alert span#evil-alert-text { font-size: 11.5px; }
+  #evil-alert.critical { animation-name: evil-throb-m; }
+  @keyframes evil-throb-m { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+}
+/* Versus: while the alert is up, the rival-turn pill sits just below it (desktop) */
+body.evil-alert #rival-turn { top: calc(136px + var(--safe-t)); }
+@media (max-width: 760px), (max-height: 520px) { body.evil-alert #rival-turn { top: auto; } }
+@media (prefers-reduced-motion: reduce) { #evil-alert, #evil-alert.critical { animation: none; } }

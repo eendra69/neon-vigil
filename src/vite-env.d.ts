@@ -37,6 +37,7 @@ interface ThreeGameTestHooks {
   setState(name: string): { state: string } | Promise<{ state: string }>;
   table?(rivals: number, finalBlow?: boolean): boolean;
   fast?(on: boolean): boolean;
+  toDanger?(level?: number): unknown;
   players?(): { name: string; vp: number; hand: number; deck: number; discard: number }[];
   /** Stop simulation/state transitions immediately; keep rendering. Await optional synchronization. */
   setPausedForScreenshot(paused: boolean): void | Promise<void>;

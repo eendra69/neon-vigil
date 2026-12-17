@@ -28,6 +28,7 @@ export interface HudCallbacks {
   onVolumes(music: number, sfx: number): void;
   onMotion(reduced: boolean): void;
   onInspectAction(target: unknown): void;
+  onEvilAlert(): void;
   uiSound(): void;
   onDeckList(which: 'deck' | 'discard' | 'escaped' | 'victory' | 'ko' | `rival${number}`): void;
 }
@@ -108,6 +109,7 @@ export class Hud {
     click('end-title-btn', () => cb.onQuit());
     click('inspect-close', () => this.close('modal-inspect'));
     click('inspect-action', () => { this.close('modal-inspect'); cb.onInspectAction(this.inspectTarget); });
+    click('evil-alert', () => { cb.uiSound(); cb.onEvilAlert(); });
     click('list-close', () => this.close('modal-list'));
     click('btn-log', () => this.open('modal-log'));
     click('log-close', () => this.close('modal-log'));
@@ -217,7 +219,8 @@ export class Hud {
 
   showTitle(): void {
     this.confirmYes = null;
-    for (const id of ['hud-top', 'hud-bottom', 'screen-end', 'modal-prompt', 'modal-inspect', 'modal-list', 'modal-pause', 'modal-confirm']) $(id).hidden = true;
+    for (const id of ['hud-top', 'hud-bottom', 'screen-end', 'modal-prompt', 'modal-inspect', 'modal-list', 'modal-pause', 'modal-confirm', 'evil-alert']) $(id).hidden = true;
+    document.body.classList.remove('evil-alert');
     $('screen-title').hidden = false;
     const b = Number(localStorage.getItem('nv-best') ?? 0);
     const bh = Number(localStorage.getItem('nv-best-hard') ?? 0);
@@ -430,6 +433,17 @@ export class Hud {
   }
 
   setDanger(on: boolean): void { $('vignette').classList.toggle('on', on); }
+
+  /** Red "Evil wins soon" strip under the top HUD; level 2 (one step away) pulses harder. */
+  setEvilAlert(w: { level: 1 | 2; text: string } | null): void {
+    const el = $('evil-alert');
+    el.hidden = !w;
+    document.body.classList.toggle('evil-alert', !!w);
+    if (!w) return;
+    el.classList.toggle('critical', w.level === 2);
+    $('evil-alert-title').textContent = w.level === 2 ? 'Evil wins next!' : 'Evil wins soon';
+    $('evil-alert-text').textContent = w.text;
+  }
 
   promptOpen(): boolean { return !$('modal-prompt').hidden; }
 

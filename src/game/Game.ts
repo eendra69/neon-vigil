@@ -15,7 +15,7 @@ import { Hud, type Inspectable, type Outcome, type TableOptions } from '../ui/Hu
 import {
   CITY_NAMES, FACTION_INFO, TOKEN_INFO, SIDEKICK, SUPPORT, STRIKE, TWIST, cardCost, type CardDef,
 } from './cards';
-import { mastermind as mastermindDef, scheme as schemeDef } from './masterminds';
+import { evilWarning, mastermind as mastermindDef, scheme as schemeDef } from './masterminds';
 import { HEROES_BY_ID, heroSet } from './heroes';
 import {
   botStep, canPlayCard, canFightMastermind, canFightMinion, canFightVillain, canRecover, canRecruitHQ, doSpecial, drainEvents, endTurn,
@@ -143,6 +143,8 @@ export class Game {
   private fast = false;
   /** Earliest time the next AI step may run. */
   private aiAt = 0;
+  /** Highest "Evil wins soon" level already announced this run (0 = none). */
+  private evilLevel = 0;
   private seed = Date.now() % 100000;
   private camBase = new THREE.Vector3();
   private camLook = new THREE.Vector3();
@@ -177,6 +179,7 @@ export class Game {
       onPlayAll: () => this.act(() => this.myTurn() && playAll(this.g!) > 0),
       onEnd: () => this.act(() => this.myTurn() && endTurn(this.g!)),
       onRecover: () => this.askRecover(),
+      onEvilAlert: () => { if (this.g) this.inspectTarget({ kind: 'scheme' }); },
       onPrompt: (uid) => this.act(() => this.myPrompt() && resolvePrompt(this.g!, uid)),
       onChoice: (id) => this.act(() => this.myPrompt() && resolveChoice(this.g!, id)),
       onSpecial: (id) => this.act(() => this.myTurn() && doSpecial(this.g!, id)),
@@ -1055,6 +1058,18 @@ export class Game {
     this.hqPads.forEach((p) => { p.uniforms.uActive.value = 0.3; });
     this.env.setDistricts(g.city.map(Boolean));
     this.hud.setDanger(g.twists >= g.maxTwists - 1 || !!g.schemeDef.danger?.(g));
+    // Spell out how close evil is to winning, and call it out each time it gets closer.
+    const ew = evilWarning(g);
+    this.hud.setEvilAlert(ew);
+    const lvl = ew?.level ?? 0;
+    if (lvl > this.evilLevel && this.screen === 'play') {
+      const at = Math.max(0.2, this.seqUntil - this.time);
+      this.at(at, () => {
+        this.audio.alarm();
+        this.banner(ew!.text, lvl === 2 ? 'EVIL WINS NEXT!' : 'EVIL WINS SOON', '#ff3d3d', 1.8);
+      });
+    }
+    this.evilLevel = lvl;
     this.env.setTrimColor(g.twists >= g.maxTwists - 1 ? '#b46bff' : '#2fe0ff', 2.2);
   }
 
@@ -1718,6 +1733,21 @@ export class Game {
       seed: (value: number) => { this.testSeed = value; this.seed = value; },
       table: (rivals: number, finalBlow = false) => { this.table = { rivals: Math.max(0, Math.min(2, rivals)) as 0 | 1 | 2, finalBlow }; return true; },
       fast: (on: boolean) => { this.fast = on; return true; },
+      // QA: let the bot play on until the Scheme reaches the "Evil wins soon" zone (level 1) or one step away (level 2).
+      toDanger: (level = 1) => {
+        const g = this.g;
+        if (!g) return null;
+        for (let guard = 0; guard < 6000 && g.phase === 'main' && (evilWarning(g)?.level ?? 0) < level; guard += 1) {
+          if (!g.pending && g.cur === 0 && g.played.length === 0 && g.hand.length > 0) { endTurn(g); continue; }
+          botStep(g);
+        }
+        for (let k = 0; k < 20 && g.pending && g.phase === 'main'; k += 1) botStep(g); // answer any open prompt so the board is visible
+        drainEvents(g);
+        this.clearViews();
+        this.reconcile(true);
+        this.hud.update(g);
+        return { phase: g.phase, turn: g.turn, warning: evilWarning(g) };
+      },
       players: () => this.g?.players.map((p) => ({ name: p.name, vp: totalVP(this.g!, p.id), hand: p.hand.length, deck: p.deck.length, discard: p.discard.length })) ?? [],
       setState: (name: string) => {
         if (name === 'title') { this.toTitle(); return { state: name }; }

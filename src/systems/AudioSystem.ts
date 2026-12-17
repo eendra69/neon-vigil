@@ -127,6 +127,14 @@ export class AudioSystem {
     this.tone(55, 1.2, 'sawtooth', 0.3, { slide: 30, filter: 300 });
     this.burst(0.12, 0.5, { freq: 5000, q: 0.5 });
   }
+  /** "Evil wins soon": a short two-tone siren. */
+  alarm(): void {
+    for (let i = 0; i < 3; i += 1) {
+      this.tone(660, 0.18, 'square', 0.07, { at: i * 0.36, filter: 1800 });
+      this.tone(494, 0.18, 'square', 0.07, { at: i * 0.36 + 0.18, filter: 1800 });
+    }
+  }
+
   twist(): void {
     this.tone(440, 1.1, 'sawtooth', 0.12, { slide: 110, filter: 1500 });
     this.tone(466, 1.1, 'sawtooth', 0.1, { slide: 116, filter: 1500 });

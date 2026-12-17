@@ -215,3 +215,52 @@ export function scheme(id: string): SchemeDef {
 }
 
 export { CLASSES };
+
+/** How close the Scheme is to "Evil Wins". level 1 = the Scheme's danger zone, level 2 = one step away. */
+export interface EvilWarning { level: 1 | 2; left: number; text: string }
+
+export function evilWarning(g: GameState): EvilWarning | null {
+  const s = g.schemeDef;
+  if (g.phase !== 'main') return null;
+  const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+  const twistsLeft = (at: number) => Math.max(0, at - g.twists);
+  let left: number;
+  let text: string;
+  const escapedVillains = g.escaped.filter((c) => c.def.kind === 'villain').length;
+  switch (s.id) {
+    case 's_toxin':
+      left = 3 - g.scheme.counter;
+      text = left <= 1 ? 'One more Terrorized Crowd and evil wins.' : `${left} more Terrorized Crowds and evil wins.`;
+      break;
+    case 's_council':
+      left = 5 - g.scheme.counter;
+      text = left <= 1 ? 'One more Corrupted Leader and evil wins.' : `${left} more Corrupted Leaders and evil wins.`;
+      break;
+    case 's_reckoning':
+      left = reckoning(g) - escapedVillains;
+      text = left <= 1 ? 'One more escaped Villain and evil wins. Stop Villains at the Bridge!' : `${left} more escaped Villains and evil wins.`;
+      break;
+    case 's_trials':
+      left = 4 - g.escapedBystanders;
+      text = left <= 1 ? 'One more escaped Bystander and evil wins.' : `${left} more escaped Bystanders and evil wins.`;
+      break;
+    case 's_isle':
+      left = g.bystanderDeck.length;
+      text = `Only ${left} ${plural(left, 'Shieldmaiden is', 'Shieldmaidens are')} left. When none remain, evil wins.`;
+      break;
+    case 's_biovault':
+      left = g.heroDeck.length;
+      text = `Only ${left} ${plural(left, 'card is', 'cards are')} left in the Hero Deck. When it runs out, evil wins.`;
+      break;
+    default: {
+      // Twist-count schemes (Water 7, Cyclone 9, Invert 8): evil wins on the last Twist.
+      left = twistsLeft(s.twists);
+      text = left <= 1 ? 'The next Scheme Twist wins it for evil.' : `${left} more Scheme ${plural(left, 'Twist', 'Twists')} and evil wins.`;
+    }
+  }
+  // Card-count schemes warn from their danger zone (8 cards) and go critical at 3; step schemes warn 2 steps out.
+  const cards = s.id === 's_isle' || s.id === 's_biovault';
+  if (cards ? !s.danger?.(g) : left > 2) return null;
+  const critical = cards ? left <= 3 : left <= 1;
+  return { level: critical ? 2 : 1, left, text };
+}
