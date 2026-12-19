@@ -35,7 +35,7 @@ export const CARD_TEXT: Record<string, string> = {
   "mm_orr": "If you have at least 3 Hero Classes, you may transform this into True Form.",
   "mm_true": "If you have at least 3 Hero Classes, you get +3 Attack. You may Inspire Fear, and if Fear is 2 or more, you get +2 Attack.",
   "fl_nock": "The next Hero you recruit this turn goes to the top of your deck.",
-  "fl_mark": "Choose a number, then reveal the top card of your deck and put it on the bottom. If that card is that cost, you get +2 Attack.",
+  "fl_mark": "Choose a number, then reveal the top card of your deck. If that card has that cost, you get +2 Attack and put it on the bottom of your deck. Otherwise, it stays on top.",
   "fl_tricks": "Choose a number, then reveal the top card of your deck. If that card is that cost, draw it or KO it.",
   "fl_quill": "Choose a number, then reveal the top card of your deck. If that card is that cost, you may transform this into The Jade Bowman.",
   "fl_jade": "Choose a number, then reveal the top card of your deck. If that card is that cost, you get +Attack equal to that cost and you may draw it.",

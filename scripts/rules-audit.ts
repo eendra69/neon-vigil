@@ -497,18 +497,27 @@ check('Invariant over 400 multiplayer games: no stuck turns, Wounds within the 3
   return true;
 });
 
-check('Name the Mark (house rule): the revealed card goes to the bottom, so a second copy faces a new top card', () => {
+check('Name the Mark (house rule): a hit goes to the bottom, a miss stays on top', () => {
   const g = fresh();
   const cheap = mk(g, pawn); const pricey = mk(g, 'pg_gaze');
   g.deck = [mk(g, pawn), mk(g, pawn), pricey, cheap]; // top = cheap (cost 0), next = pricey (cost 5)
-  const a = mk(g, 'fl_mark'); const b = mk(g, 'fl_mark'); g.hand.push(a, b);
+  const a = mk(g, 'fl_mark'); const b = mk(g, 'fl_mark'); const c = mk(g, 'fl_mark'); g.hand.push(a, b, c);
+  // hit: +2 Attack and the revealed card goes to the bottom
+  let atk0 = g.atk;
   playCard(g, a.uid); settle(g, () => '0');
-  if (g.deck[0] !== cheap) return 'revealed card not moved to the bottom';
+  if (g.atk - atk0 !== a.def.atk + 2) return `hit gave +${g.atk - atk0}`;
+  if (g.deck[0] !== cheap) return 'hit card not moved to the bottom';
   if (g.deck[g.deck.length - 1] !== pricey) return 'new top card is not the next one';
-  const atk1 = g.atk;
+  // miss: no bonus and the revealed card stays on top
+  atk0 = g.atk;
   playCard(g, b.uid); settle(g, () => '0');
-  if (g.atk - atk1 !== a.def.atk) return `second copy hit the old card (atk +${g.atk - atk1})`;
-  if (g.deck[0] !== pricey) return 'second reveal not moved to the bottom';
+  if (g.atk - atk0 !== b.def.atk) return `miss gave +${g.atk - atk0}`;
+  if (g.deck[g.deck.length - 1] !== pricey) return 'missed card left the top of the deck';
+  // the next copy can name the known top card: hit, then it goes to the bottom
+  atk0 = g.atk;
+  playCard(g, c.uid); settle(g, () => '5');
+  if (g.atk - atk0 !== c.def.atk + 2) return `known-top hit gave +${g.atk - atk0}`;
+  if (g.deck[0] !== pricey) return 'second hit not moved to the bottom';
   return true;
 });
 
