@@ -566,3 +566,19 @@ body .res, body .res.atk, body .res.rec, body .pile { background-image: linear-g
 
 /* Top-right panel: Mastermind Tactics on the left, the player's own Victory Pile on the right — split clearly. */
 .cluster.score button.vp { border-left: 2px dashed rgba(20, 17, 15, 0.45); border-radius: 0 8px 8px 0; padding-left: 12px; margin-left: 0; }
+
+/* Versus: the scoreboard carries every player's VP (yours included), so the top panel shows Tactics only. */
+body.versus .cluster.score button.vp { display: none; }
+#scoreboard .seat .vc { display: inline-flex; align-items: baseline; gap: 2px; font: 700 11px var(--head); color: var(--muted); padding-left: 6px; border-left: 1.5px solid rgba(20, 17, 15, 0.25); }
+#scoreboard .seat .vc i { font-style: normal; font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; }
+#scoreboard .seat.bump .pts { animation: bump 0.35s ease-out; }
+/* Wounds: a red bandage chip, so it can't be read as "+2 VP". */
+#scoreboard .seat .w { display: inline-flex; align-items: center; gap: 2px; font: 700 11px var(--head); color: #fff; background: #d81e1e; border: 2px solid var(--ink); border-radius: 999px; padding: 0 6px 0 3px; line-height: 16px; }
+#scoreboard .seat .w svg { width: 13px; height: 13px; fill: #ffd9c2; stroke: var(--ink); stroke-width: 1.5; }
+#scoreboard .seat .w svg .pad { fill: #fff; stroke: none; }
+@media (max-width: 760px), (max-height: 520px) {
+  #scoreboard .seat .vc { display: none; }
+  #scoreboard .seat .w { font-size: 10px; padding: 0 5px 0 2px; line-height: 14px; }
+  #scoreboard .seat .w svg { width: 11px; height: 11px; }
+}
+@media (max-width: 760px) { body.versus .score .meter-row .lbl { display: inline; } }

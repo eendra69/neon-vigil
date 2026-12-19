@@ -321,6 +321,8 @@ export class Hud {
     set('discard-value', me.discard.length);
     this.updateScoreboard(g);
     document.body.classList.toggle('rival-turn', !myTurn && g.phase === 'main');
+    // Versus: your VP lives in the scoreboard next to your rivals', so the top panel drops its copy.
+    document.body.classList.toggle('versus', g.players.length > 1);
     $('rival-turn').hidden = myTurn || g.phase !== 'main';
     if (!myTurn) set('rival-turn-name', `${g.players[g.cur].name} is playing…`);
     if (g.atk !== this.lastAtk) { set('atk-value', g.atk); this.bump('atk-value'); this.lastAtk = g.atk; }
@@ -372,13 +374,13 @@ export class Hud {
       const style = p.ai ? { hero: 'Hero-minded', balanced: 'Opportunist', hunter: 'VP Hunter' }[p.style] : '';
       return { p, r, style, active: g.cur === p.id && g.phase === 'main', lead: lead.includes(p.id) };
     });
-    const key = JSON.stringify(rows.map((x) => [x.r.vp, x.p.hand.length, x.p.deck.length + x.p.discard.length, x.r.wounds, x.active, x.lead]));
+    const key = JSON.stringify(rows.map((x) => [x.r.vp, x.p.victory.length, x.p.hand.length, x.p.deck.length + x.p.discard.length, x.r.wounds, x.active, x.lead]));
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     box.innerHTML = rows.map(({ p, r, style, active, lead: l }) => `<button type="button" class="seat${active ? ' active' : ''}${p.id === 0 ? ' me' : ''}${l ? ' lead' : ''}" data-seat="${p.id}"
-      title="${p.name}${style ? ` (AI · ${style})` : ''} — ${r.vp} VP · ${p.hand.length} in hand · ${p.deck.length + p.discard.length + p.hand.length + p.played.length} cards owned${r.wounds ? ` · ${r.wounds} Wounds` : ''}. Tap to see their Victory Pile."
+      title="${p.name}${style ? ` (AI · ${style})` : ''} — ${r.vp} VP · ${p.hand.length} in hand · ${p.deck.length + p.discard.length + p.hand.length + p.played.length} cards owned${r.wounds ? ` · ${r.wounds} Wound${r.wounds > 1 ? 's' : ''}` : ''} · ${p.victory.length} cards in Victory Pile. Tap to see it."
       aria-label="${p.name}: ${r.vp} Victory Points${active ? ', playing now' : ''}">
-      <span class="dot"></span><span class="nm">${p.id === 0 ? 'You' : p.name}</span><strong class="pts">${r.vp}</strong><span class="u">VP</span>${r.wounds ? `<span class="w" aria-hidden="true">✚${r.wounds}</span>` : ''}</button>`).join('');
+      <span class="dot"></span><span class="nm">${p.id === 0 ? 'You' : p.name}</span><strong class="pts">${r.vp}</strong><span class="u">VP</span><span class="vc">${p.victory.length}<i>${p.victory.length === 1 ? 'card' : 'cards'}</i></span>${r.wounds ? `<span class="w" title="${r.wounds} Wound${r.wounds > 1 ? 's' : ''}" aria-hidden="true"><svg viewBox="0 0 24 24"><g transform="rotate(-45 12 12)"><rect x="2" y="8" width="20" height="8" rx="4"/><rect x="9" y="8" width="6" height="8" class="pad"/></g></svg>${r.wounds}</span>` : ''}</button>`).join('');
   }
 
   /** Screen position of a player's scoreboard row (where their cards fly to). */
@@ -424,7 +426,14 @@ export class Hud {
   }
 
   powerPing(): void { this.bump('atk-value'); }
-  vpPulse(): void { this.bump('vp-value'); }
+  vpPulse(): void {
+    if (!document.body.classList.contains('versus')) { this.bump('vp-value'); return; }
+    const row = document.querySelector<HTMLElement>('#scoreboard [data-seat="0"]');
+    if (!row) return;
+    row.classList.remove('bump');
+    void row.offsetWidth;
+    row.classList.add('bump');
+  }
   discardPulse(): void { this.bump('discard-value'); }
 
   discardScreenPos(): { x: number; y: number } {

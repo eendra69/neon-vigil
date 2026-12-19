@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 const out = process.argv[2] || '/tmp/claude-0/s/457941170575/scratchpad';
 const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--ignore-gpu-blocklist'] });
-for (const [w, h, rivals] of (process.argv[3] === 'land' ? [[891, 412, '2']] : [[412, 780, '1'], [412, 780, '2'], [360, 640, '2'], [390, 844, '2']])) {
+for (const [w, h, rivals] of (process.argv[3] === 'land' ? [[891, 412, '2']] : process.argv[3] === 'desk' ? [[1440, 900, '2']] : [[412, 780, '1'], [412, 780, '2'], [360, 640, '2'], [390, 844, '2']])) {
   const p = await b.newPage({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await p.goto('http://127.0.0.1:5188/');
   await p.waitForSelector('#title-play', { state: 'visible' });
