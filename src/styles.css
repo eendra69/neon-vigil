@@ -555,3 +555,6 @@ body .res, body .res.atk, body .res.rec, body .pile { background-image: linear-g
   body #rival-turn, body.evil-alert #rival-turn { top: calc(142px + var(--safe-t)); bottom: auto; left: calc(6px + var(--safe-l)); max-width: 134px; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px 6px; border-radius: 12px; font-size: 13px; white-space: normal; text-align: center; }
   #rival-turn .ff { min-height: 26px; font-size: 11px; padding: 0 8px; }
 }
+
+/* Top-right panel: Mastermind Tactics on the left, the player's own Victory Pile on the right — split clearly. */
+.cluster.score button.vp { border-left: 2px dashed rgba(20, 17, 15, 0.45); border-radius: 0 8px 8px 0; padding-left: 12px; margin-left: 0; }

@@ -1267,39 +1267,37 @@ export class Game {
   private updateMastermindBadge(): void {
     const g = this.g;
     if (!g) return;
-    const key = `${g.mastermindHostages.length}|${g.tactics.length}|${mastermindStrength(g)}`;
+    // Tactics left are shown once, in the top HUD; the board badge carries what only the board needs:
+    // the Mastermind's current Attack and any Bystanders it holds.
+    const hostages = g.mastermindHostages.length;
+    const key = `${hostages}|${mastermindStrength(g)}`;
     if (key === this.mmKey) return;
     this.mmKey = key;
+    const W = hostages ? 300 : 180;
     if (!this.mmBadge) {
       this.mmBadge = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, toneMapped: false }));
       this.mmBadge.renderOrder = 50;
       this.staticViews.mastermind.group.add(this.mmBadge);
-      this.mmBadge.position.set(0, -0.86, 0.3);
-      this.mmBadge.scale.set(1.0, 0.25, 1);
     }
+    this.mmBadge.position.set(0, -0.84, 0.3);
+    this.mmBadge.scale.set(0.25 * W / 100, 0.25, 1);
     const cv = document.createElement('canvas');
-    cv.width = 400;
+    cv.width = W;
     cv.height = 100;
     const x = cv.getContext('2d')!;
     x.fillStyle = 'rgba(12,4,10,0.9)';
     x.strokeStyle = '#ff3d6d';
     x.lineWidth = 4;
-    x.beginPath(); x.roundRect(4, 8, 392, 84, 14); x.fill(); x.stroke();
-    for (let i = 0; i < 4; i += 1) {
-      x.save();
-      x.translate(40 + i * 46, 50);
-      x.rotate(Math.PI / 4);
-      x.fillStyle = i < g.tactics.length ? '#ff3d6d' : 'rgba(255,255,255,0.12)';
-      x.fillRect(-13, -13, 26, 26);
-      x.restore();
-    }
-    x.font = '800 44px Oxanium, sans-serif';
-    x.fillStyle = '#ffd27a';
+    x.beginPath(); x.roundRect(4, 8, W - 8, 84, 14); x.fill(); x.stroke();
+    x.font = '800 48px Oxanium, sans-serif';
     x.textBaseline = 'middle';
+    x.textAlign = 'center';
     x.fillStyle = '#ffb0b0';
-    x.fillText(`⚔${mastermindStrength(g)}`, 222, 52);
-    x.fillStyle = '#ffd27a';
-    x.fillText(g.mastermindHostages.length ? `◉${g.mastermindHostages.length}` : '', 322, 52);
+    x.fillText(`⚔${mastermindStrength(g)}`, hostages ? 90 : W / 2, 52);
+    if (hostages) {
+      x.fillStyle = '#ffd27a';
+      x.fillText(`◉${hostages}`, 220, 52);
+    }
     const t = new THREE.CanvasTexture(cv);
     t.colorSpace = THREE.SRGBColorSpace;
     const mat = this.mmBadge.material as THREE.SpriteMaterial;
