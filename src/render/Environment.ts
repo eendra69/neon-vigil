@@ -5,7 +5,7 @@ import { createSeededRandom } from '../utils/random';
 // Bright 1990s comic-book daytime: sunny sky, flat toon city with black ink outlines,
 // a halftone "comic page" tabletop, and panel-style slots with bold borders.
 
-const HEAD = '"Bangers", "Oxanium", "Segoe UI", sans-serif';
+const HEAD = '"VigilDigits", "Bangers", "Oxanium", "Segoe UI", sans-serif';
 export const INK = '#14110f';
 
 /** Three-step toon ramp shared by the world materials. */

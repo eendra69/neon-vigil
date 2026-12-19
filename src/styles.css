@@ -4,6 +4,14 @@
 @import '@fontsource/oxanium/800.css';
 @import '@fontsource/barlow-semi-condensed/500.css';
 @import '@fontsource/barlow-semi-condensed/600.css';
+/* Digits only: Bangers draws 1 and 7 almost alike, so numerals come from Bowlby One (footed 1, plain 7). */
+@font-face {
+  font-family: 'VigilDigits';
+  src: url('@fontsource/bowlby-one/files/bowlby-one-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+  size-adjust: 90%;
+  font-display: swap;
+}
 
 :root {
   --bg: #07060f;
@@ -271,7 +279,7 @@ kbd { font-family: var(--head); background: rgba(255, 255, 255, 0.08); border: 1
   --gold: #ffc21f;
   --violet: #9b4dff;
   --green: #18b36b;
-  --comic: 'Bangers', 'Oxanium', 'Segoe UI', sans-serif;
+  --comic: 'VigilDigits', 'Bangers', 'Oxanium', 'Segoe UI', sans-serif;
   --pop: 4px 4px 0 var(--ink);
   color-scheme: light;
 }
@@ -366,11 +374,11 @@ html, body { background: var(--bg); color: var(--text); }
 .cfx { position: absolute; width: 0; height: 0; }
 .cfx-power svg { position: absolute; left: -46px; top: -46px; width: 92px; height: 92px; animation: cfx-pop 0.85s cubic-bezier(.2,1.6,.4,1) forwards; }
 .cfx-power polygon { fill: var(--c); stroke: #141414; stroke-width: 4; stroke-linejoin: round; }
-.cfx-power b { position: absolute; left: -20px; top: -22px; width: 40px; text-align: center; font: 400 34px/44px Bangers, Impact, sans-serif; color: #fff; -webkit-text-stroke: 2px #141414; paint-order: stroke; animation: cfx-pop 0.85s cubic-bezier(.2,1.6,.4,1) forwards; }
+.cfx-power b { position: absolute; left: -20px; top: -22px; width: 40px; text-align: center; font: 400 34px/44px VigilDigits, Bangers, Impact, sans-serif; color: #fff; -webkit-text-stroke: 2px #141414; paint-order: stroke; animation: cfx-pop 0.85s cubic-bezier(.2,1.6,.4,1) forwards; }
 .cfx-power i { position: absolute; left: 0; top: 0; width: 34px; height: 5px; margin-top: -2px; background: #141414; border-radius: 3px; transform-origin: 0 50%; animation: cfx-line 0.45s ease-out forwards; }
 .cfx-power i:nth-of-type(1) { --a: -90deg; } .cfx-power i:nth-of-type(2) { --a: -30deg; } .cfx-power i:nth-of-type(3) { --a: 30deg; }
 .cfx-power i:nth-of-type(4) { --a: 90deg; } .cfx-power i:nth-of-type(5) { --a: 150deg; } .cfx-power i:nth-of-type(6) { --a: 210deg; }
-.cfx-scraps em { position: absolute; left: -40px; top: -26px; width: 80px; text-align: center; font: 400 40px/52px Bangers, Impact, sans-serif; font-style: normal; color: #ff3d3d; -webkit-text-stroke: 2px #141414; paint-order: stroke; animation: cfx-pop 0.95s cubic-bezier(.2,1.6,.4,1) forwards; }
+.cfx-scraps em { position: absolute; left: -40px; top: -26px; width: 80px; text-align: center; font: 400 40px/52px VigilDigits, Bangers, Impact, sans-serif; font-style: normal; color: #ff3d3d; -webkit-text-stroke: 2px #141414; paint-order: stroke; animation: cfx-pop 0.95s cubic-bezier(.2,1.6,.4,1) forwards; }
 .cfx-scraps s { position: absolute; left: -9px; top: -12px; width: 18px; height: 24px; background: #fffaf0; border: 2px solid #141414; border-top-color: var(--c); clip-path: polygon(0 10%, 70% 0, 100% 60%, 40% 100%, 5% 80%); animation: cfx-scrap 0.95s cubic-bezier(.15,.7,.4,1) forwards; }
 @keyframes cfx-pop { 0% { transform: scale(0.2) rotate(-20deg); opacity: 0; } 20% { transform: scale(1.15) rotate(4deg); opacity: 1; } 70% { transform: scale(1) rotate(0); opacity: 1; } 100% { transform: scale(0.9); opacity: 0; } }
 @keyframes cfx-line { 0% { transform: rotate(var(--a)) translateX(30px) scaleX(0.2); opacity: 1; } 100% { transform: rotate(var(--a)) translateX(70px) scaleX(1); opacity: 0; } }

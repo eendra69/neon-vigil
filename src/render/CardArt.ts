@@ -6,7 +6,7 @@ export const ART_W = 512;
 export const ART_H = 716;
 const HEAD = '"Oxanium", "Segoe UI", sans-serif';
 const BODY = '"Barlow Semi Condensed", "Segoe UI", sans-serif';
-const TITLE = '"Bangers", "Oxanium", "Segoe UI", sans-serif';
+const TITLE = '"VigilDigits", "Bangers", "Oxanium", "Segoe UI", sans-serif';
 const INK = '#14110f';
 const PAPER = '#fffaf0';
 
@@ -1036,6 +1036,7 @@ export async function loadFonts(): Promise<void> {
   try {
     await Promise.all([
       document.fonts.load(`400 32px "Bangers"`),
+      document.fonts.load(`400 32px "VigilDigits"`, '0123456789'),
       document.fonts.load(`800 32px "Oxanium"`),
       document.fonts.load(`700 32px "Oxanium"`),
       document.fonts.load(`600 24px "Barlow Semi Condensed"`),
