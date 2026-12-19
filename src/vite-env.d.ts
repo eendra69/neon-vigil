@@ -36,6 +36,8 @@ interface ThreeGameTestHooks {
   /** Acknowledge after setup/assets are ready; throw for unknown states. */
   setState(name: string): { state: string } | Promise<{ state: string }>;
   table?(rivals: number, finalBlow?: boolean): boolean;
+  /** Start a game with these setup fields (the rest random from the test seed). */
+  startWith?(setup: Record<string, unknown>): boolean;
   fast?(on: boolean): boolean;
   toDanger?(level?: number): unknown;
   players?(): { name: string; vp: number; hand: number; deck: number; discard: number }[];

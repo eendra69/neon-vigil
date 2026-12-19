@@ -81,6 +81,67 @@ function tableTexture(): THREE.CanvasTexture {
   return t;
 }
 
+
+/** Premium play mat: deep comic-blue felt with a radial glow, fine halftone, cream inner trim and corner stars. */
+function matTexture(w: number, d: number): THREE.CanvasTexture {
+  const W = 2048;
+  const H = Math.round(W * d / w);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const x = c.getContext('2d')!;
+  const R = Math.min(W, H) * 0.06;
+  const rr = (m: number, r: number) => { x.beginPath(); x.roundRect(m, m, W - 2 * m, H - 2 * m, r); };
+  // base: radial glow from the centre
+  const g = x.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+  g.addColorStop(0, '#2f5be0'); g.addColorStop(0.55, '#1d3a9c'); g.addColorStop(1, '#101f5c');
+  rr(0, R); x.fillStyle = g; x.fill();
+  x.save(); rr(0, R); x.clip();
+  // diagonal fine halftone, denser toward the rim
+  const step = 18;
+  for (let yy = 0; yy < H; yy += step) {
+    for (let xx = ((yy / step) % 2) * (step / 2); xx < W; xx += step) {
+      const ex = Math.min(xx, W - xx) / (W / 2);
+      const ey = Math.min(yy, H - yy) / (H / 2);
+      const e = 1 - Math.min(ex, ey);
+      const r = 1.2 + e * e * 4.2;
+      x.fillStyle = `rgba(150,190,255,${0.05 + e * 0.07})`;
+      x.beginPath(); x.arc(xx, yy, r, 0, Math.PI * 2); x.fill();
+    }
+  }
+  // faint sunburst from the centre
+  x.globalAlpha = 0.06;
+  x.fillStyle = '#ffffff';
+  for (let k = 0; k < 36; k += 2) {
+    const a0 = (k / 36) * Math.PI * 2;
+    const a1 = ((k + 1) / 36) * Math.PI * 2;
+    x.beginPath(); x.moveTo(W / 2, H / 2);
+    x.lineTo(W / 2 + Math.cos(a0) * W, H / 2 + Math.sin(a0) * W);
+    x.lineTo(W / 2 + Math.cos(a1) * W, H / 2 + Math.sin(a1) * W);
+    x.closePath(); x.fill();
+  }
+  x.globalAlpha = 1;
+  x.restore();
+  // trims: ink rim, gold band, cream hairline
+  x.lineJoin = 'round';
+  rr(10, R); x.lineWidth = 20; x.strokeStyle = '#14110f'; x.stroke();
+  rr(30, R * 0.8); x.lineWidth = 10; x.strokeStyle = '#ffc93d'; x.stroke();
+  rr(30, R * 0.8); x.lineWidth = 3; x.strokeStyle = '#7a4d00'; x.stroke();
+  rr(56, R * 0.6); x.lineWidth = 3; x.strokeStyle = 'rgba(255,244,214,0.55)'; x.setLineDash([22, 14]); x.stroke(); x.setLineDash([]);
+  // corner stars
+  const star = (cx: number, cy: number, r: number) => {
+    x.beginPath();
+    for (let i = 0; i < 10; i += 1) { const a = -Math.PI / 2 + (i * Math.PI) / 5; const rad = i % 2 ? r * 0.45 : r; x.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); }
+    x.closePath(); x.fillStyle = '#ffd23d'; x.fill(); x.lineWidth = 5; x.strokeStyle = '#14110f'; x.stroke();
+  };
+  const m = 30;
+  for (const [sx, sy] of [[m, m], [W - m, m], [m, H - m], [W - m, H - m]]) star(sx, sy, 26);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
 const labelCache = new Map<string, THREE.CanvasTexture>();
 const labelRedraws: (() => void)[] = [];
 /** Redraw every label once web fonts have loaded (labels made earlier used a fallback font). */
@@ -267,6 +328,8 @@ export class Environment {
   private districtTarget = new Float32Array(5);
   private dioramaBase: { x: number; h: number; d: number }[] = [];
   hqStrip!: THREE.Mesh;
+  private mat: THREE.Mesh | null = null;
+  private matKey = '';
 
   constructor(scene: THREE.Scene, quality: 'high' | 'low') {
     scene.fog = new THREE.Fog('#bfe6ff', 60, 150);
@@ -311,7 +374,7 @@ export class Environment {
     this.group.add(sun);
 
     // table slab: a comic page on a black ink-bordered board
-    const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(), roughness: 0.95, metalness: 0 });
+    const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(), color: '#ece5d4', roughness: 0.95, metalness: 0 });
     const side = new THREE.MeshToonMaterial({ color: '#e8402a', gradientMap: toonGradient() });
     const table = new THREE.Mesh(new THREE.BoxGeometry(24, 0.5, 17), [side, side, tableMat, new THREE.MeshBasicMaterial({ color: INK }), side, side]);
     table.position.y = -0.25;
@@ -437,6 +500,24 @@ export class Environment {
       }
     }
     this.diorama.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Lay the play mat under the card zones (bounds in world units, margin added around them). */
+  placeMat(b: { minX: number; maxX: number; minZ: number; maxZ: number }, mx: number, mz: number): number {
+    const w = b.maxX - b.minX + mx * 2;
+    const d = b.maxZ - b.minZ + mz * 2;
+    const key = `${w.toFixed(2)}x${d.toFixed(2)}`;
+    if (key !== this.matKey) {
+      this.matKey = key;
+      if (this.mat) { this.mat.geometry.dispose(); ((this.mat.material as THREE.MeshStandardMaterial).map)?.dispose(); (this.mat.material as THREE.Material).dispose(); this.group.remove(this.mat); }
+      this.mat = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: matTexture(w, d), roughness: 0.92, metalness: 0, transparent: true }));
+      this.mat.rotation.x = -Math.PI / 2;
+      this.mat.receiveShadow = true;
+      this.mat.renderOrder = -1;
+      this.group.add(this.mat);
+    }
+    this.mat!.position.set((b.minX + b.maxX) / 2, 0.002, (b.minZ + b.maxZ) / 2);
+    return w;
   }
 
   setDistricts(occupied: boolean[]): void {

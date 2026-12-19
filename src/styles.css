@@ -518,3 +518,40 @@ body.evil-alert #rival-turn { top: calc(136px + var(--safe-t)); }
   #rival-turn { bottom: calc(var(--hand-top) + var(--bar-h) + 84px); }
   #evil-alert { bottom: calc(var(--hand-top) + var(--bar-h) + 128px); }
 }
+
+/* ── Title key art: comic panels framing the menu (wide screens only) ─────── */
+.key-art { position: absolute; inset: 0; pointer-events: none; z-index: 0; display: none; }
+#screen-title .title-wrap { position: relative; z-index: 1; }
+.ka { position: absolute; margin: 0; background: #fff; border: 6px solid var(--ink); box-shadow: 10px 10px 0 var(--ink); overflow: visible; animation: ka-float 7s ease-in-out infinite; }
+.ka img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ka figcaption { position: absolute; left: -14px; bottom: -22px; font: 400 30px var(--comic); letter-spacing: 0.06em; color: #fff; background: #ff3d6e; border: 4px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); padding: 2px 16px; text-shadow: 2px 2px 0 var(--ink); transform: rotate(-3deg); white-space: nowrap; }
+.ka-hero { left: 3vw; top: 12vh; width: clamp(260px, 24vw, 420px); aspect-ratio: 0.78; --r: -4deg; transform: rotate(var(--r)); }
+.ka-hero img { object-position: 50% 25%; }
+.ka-hero figcaption { background: #2ee6ff; color: var(--ink); text-shadow: none; top: -24px; bottom: auto; }
+.ka-hero2 { left: 7vw; top: calc(12vh + clamp(260px, 24vw, 420px) / 0.78 - 30px); width: clamp(180px, 15vw, 270px); aspect-ratio: 1.34; --r: 5deg; transform: rotate(var(--r)); animation-delay: -2s; }
+.ka-villain { right: 3vw; top: 14vh; width: clamp(280px, 25vw, 440px); aspect-ratio: 1.34; --r: 3deg; transform: rotate(var(--r)); animation-delay: -3.5s; }
+.ka-villain figcaption { left: auto; right: -14px; transform: rotate(2deg); }
+.ka-villain2 { right: 5vw; top: calc(14vh + clamp(280px, 25vw, 440px) / 1.34 + 40px); width: clamp(220px, 19vw, 330px); aspect-ratio: 1.34; --r: -3deg; transform: rotate(var(--r)); animation-delay: -5s; }
+@keyframes ka-float { 0%, 100% { transform: rotate(var(--r)) translateY(0); } 50% { transform: rotate(var(--r)) translateY(-8px); } }
+@media (min-width: 1180px) and (min-height: 821px), (min-width: 1700px) and (min-height: 640px) { .key-art { display: block; } }
+@media (prefers-reduced-motion: reduce) { .ka { animation: none; } }
+body.reduced-motion .ka { animation: none; }
+
+/* ── Premium finish on primary actions: glossy bevel + a slow shine sweep on the title CTA ── */
+.act.primary { background-image: linear-gradient(180deg, #ffe98a 0%, #ffd23d 52%, #f2b400 100%); box-shadow: var(--pop), inset 0 2px 0 rgba(255, 255, 255, 0.75), inset 0 -3px 0 rgba(120, 70, 0, 0.18); }
+.act.primary:hover { background-image: linear-gradient(180deg, #fff2b0 0%, #ffe06b 52%, #ffc21a 100%); }
+#title-play { background-image: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.7) 50%, transparent 62%), linear-gradient(180deg, #ffe98a 0%, #ffd23d 52%, #f2b400 100%); background-size: 260% 100%, 100% 100%; background-repeat: no-repeat; animation: cta-shine 3.6s ease-in-out infinite; }
+@keyframes cta-shine { 0% { background-position: 160% 0, 0 0; } 55%, 100% { background-position: -70% 0, 0 0; } }
+body .res, body .res.atk, body .res.rec, body .pile { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 45%); }
+@media (prefers-reduced-motion: reduce) { #title-play { animation: none; } }
+
+/* Short landscape phones: keep the Evil alert and rival-turn pill in the free column left of the mat,
+   clear of the Mastermind and its STRIKES badge. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #evil-alert { top: calc(86px + var(--safe-t)); bottom: auto; left: calc(6px + var(--safe-l)); max-width: 134px; padding: 3px 6px 3px 4px; gap: 4px; align-items: flex-start; }
+  #evil-alert .ico { width: 18px; height: 18px; font-size: 13px; }
+  #evil-alert b { font-size: 13px; }
+  #evil-alert span#evil-alert-text { font-size: 10px; line-height: 1.15; }
+  body #rival-turn, body.evil-alert #rival-turn { top: calc(142px + var(--safe-t)); bottom: auto; left: calc(6px + var(--safe-l)); max-width: 134px; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px 6px; border-radius: 12px; font-size: 13px; white-space: normal; text-align: center; }
+  #rival-turn .ff { min-height: 26px; font-size: 11px; padding: 0 8px; }
+}

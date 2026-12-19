@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Loop } from '../core/Loop';
 import { createRenderer } from '../core/Renderer';
 import { AudioSystem } from '../systems/AudioSystem';
@@ -20,7 +21,7 @@ import { HEROES_BY_ID, heroSet } from './heroes';
 import {
   botStep, canPlayCard, canFightMastermind, canFightMinion, canFightVillain, canRecover, canRecruitHQ, doSpecial, drainEvents, endTurn,
   fightBudget, fightMastermind, fightMinion, fightVillain, mastermindBlocked, mastermindStrength, newGame, playAll, playCard,
-  randomSetup, recover, recruitBudget, recruitHQ, recruitSidekick, recruitSupport, resolveChoice, resolvePrompt, shieldsLeft, soloScore,
+  randomSetup, recover, recruitBudget, strikesFaceUp, recruitHQ, recruitSidekick, recruitSupport, resolveChoice, resolvePrompt, shieldsLeft, soloScore,
   debugAddToHand, teamTriggers, powerTriggers, totalVP, unfreeze, unfreezeCost, villainStrength,
   type CardInst, type GameEvent, type GameState, type PlayerState, type Seat, type Setup,
 } from './rules';
@@ -92,6 +93,7 @@ export class Game {
   private ortho = (() => { const c = new THREE.OrthographicCamera(0, 1, 1, 0, 0.1, 3000); c.position.z = 1000; return c; })();
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
+  private grade: ShaderPass;
   private env: Environment;
   private fx: Fx;
   private audio = new AudioSystem();
@@ -174,6 +176,26 @@ export class Game {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.12, 0.3, 1.6);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    // Display-space grade: gentle S-curve, a little extra saturation, soft vignette and a fine print grain.
+    this.grade = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uAspect: { value: 1 }, uVig: { value: 0.38 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uAspect; uniform float uVig; varying vec2 vUv;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec4 t = texture2D(tDiffuse, vUv);
+          vec3 c = clamp(t.rgb, 0.0, 1.0);
+          c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(vec3(l), c, 1.08);
+          vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
+          float v = smoothstep(0.35, 1.05, length(q) / max(1.0, uAspect * 0.62));
+          c *= 1.0 - uVig * v;
+          c += (hash(vUv * 1000.0 + fract(uTime) * 7.0) - 0.5) * 0.018;
+          gl_FragColor = vec4(clamp(c, 0.0, 1.0), t.a);
+        }`,
+    });
+    this.composer.addPass(this.grade);
 
     this.hud = new Hud({
       onPlayAll: () => this.act(() => this.myTurn() && playAll(this.g!) > 0),
@@ -330,6 +352,7 @@ export class Game {
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(W, H);
     this.bloom.resolution.set(W * dpr * 0.5, H * dpr * 0.5);
+    this.grade.uniforms.uAspect.value = W / Math.max(1, H);
     this.m = this.computeMetrics();
     this.layout = this.m.portrait ? portraitLayout() : landscapeLayout();
     this.ortho.left = 0;
@@ -345,7 +368,9 @@ export class Game {
 
   private fitCamera(): void {
     const L = this.layout;
-    const b = L.bounds;
+    const mx = L.portrait ? 0 : 0.42;
+    const mz = L.portrait ? 0 : 0.12;
+    const b = { minX: L.bounds.minX - mx, maxX: L.bounds.maxX + mx, minZ: L.bounds.minZ - mz, maxZ: L.bounds.maxZ + mz };
     const cx = (b.minX + b.maxX) / 2;
     const cz = (b.minZ + b.maxZ) / 2;
     const elev = THREE.MathUtils.degToRad(L.elevation);
@@ -421,6 +446,10 @@ export class Game {
     this.env.setDioramaVisible(!L.portrait);
     this.env.placeDiorama(L.city.map((c) => c.x), L.city[0].z - 1.32 * L.city[0].s - 0.15, L.city[0].s);
     this.env.hqStrip.position.set(0, 0.003, L.hq[0].z);
+    const matW = this.env.placeMat(L.bounds, L.portrait ? 0.7 : 0.36, L.portrait ? 0.3 : 0.4);
+    // keep the row bands inside the mat
+    const bandX = (L.bounds.minX + L.bounds.maxX) / 2;
+    for (const strip of [this.env.cityStrip, this.env.hqStrip]) { strip.scale.x = (matW - 0.5) / 7.4; strip.position.x = bandX; }
     L.hq.forEach((s, i) => this.hqPads[i].mesh.position.set(s.x, 0.005, s.z));
     const misc = [L.escape, L.scheme, L.mastermind, L.support, L.sidekick, L.villainDeck, L.heroDeck];
     misc.forEach((s, i) => {
@@ -1048,6 +1077,7 @@ export class Game {
     sv.sidekick.glowUniforms.uColor.value.set('#7affd2');
     sv.sidekick.setOpacity(g.sidekickUsed ? 0.45 : 1);
     this.updateMastermindBadge();
+    this.updateStrikeBadge();
 
     // danger: Bridge occupied and entry about to push
     const full = g.city.filter(Boolean).length;
@@ -1218,6 +1248,18 @@ export class Game {
       (b.sprite.material as THREE.SpriteMaterial).map = t;
       b.sprite.material.needsUpdate = true;
     }
+  }
+
+  /** "STRIKES N" sticker on the Mastermind, only in games where a card counts face-up Master Strikes
+   *  (Kessler Vane, Valkyr's Olive and Spear / Gauntlets, Blades for Hire's Inkskin / Ashfall). */
+  private updateStrikeBadge(): void {
+    const g = this.g;
+    if (!g) return;
+    const s = g.setup;
+    const counts = s.mastermind.startsWith('vane') || s.heroes.includes('valkyr') || s.villains.includes('blades');
+    const n = strikesFaceUp(g);
+    this.updateBadge(this.staticViews.mastermind, -7001,
+      counts ? [{ text: `⚡ STRIKES ${n}`, color: n ? '#fff3a0' : '#e8e8f0', bg: n ? 'rgba(150,20,40,0.94)' : 'rgba(30,24,40,0.88)' }] : [], 0.62);
   }
 
   private mmBadge: THREE.Sprite | null = null;
@@ -1718,6 +1760,7 @@ export class Game {
   private render(): void {
     this.renderer.info.reset();
     this.renderer.autoClear = true;
+    this.grade.uniforms.uTime.value = this.reducedMotion ? 0 : Math.floor(this.time * 24) / 24;
     this.composer.render();
     if (this.screen === 'play' || this.screen === 'end') {
       this.renderer.autoClear = false;
@@ -1749,6 +1792,13 @@ export class Game {
         return { phase: g.phase, turn: g.turn, warning: evilWarning(g) };
       },
       players: () => this.g?.players.map((p) => ({ name: p.name, vp: totalVP(this.g!, p.id), hand: p.hand.length, deck: p.deck.length, discard: p.discard.length })) ?? [],
+      startWith: (setup: Partial<Setup>) => {
+        this.hud.clearBanner();
+        this.seed = this.testSeed;
+        this.lastSetup = { ...randomSetup(this.testSeed), ...setup } as Setup;
+        this.startRun(!!setup.epic);
+        return true;
+      },
       setState: (name: string) => {
         if (name === 'title') { this.toTitle(); return { state: name }; }
         const known = ['active-play', 'hard', 'epic', 'random', 'midgame', 'complete', 'defeat', 'prompt', 'fightable'];
